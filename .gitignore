@@ -35,4 +35,4 @@ dist/
 .DS_Store
 Thumbs.db
 Desktop.ini
-/references/
+/.local-notes/

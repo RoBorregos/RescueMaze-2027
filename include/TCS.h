@@ -37,8 +37,10 @@ private:
 class TCS {
 public:
     bool init();
+    bool isReady() const { return ready_; }
     bool updateRGBC();
     void printRGB();
+    FloorTile readTile();
     char getColor();
 
     float red_ = 0;

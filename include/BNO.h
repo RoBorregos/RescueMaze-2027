@@ -13,7 +13,7 @@ private:
   Quaternion latest_{1, 0, 0, 0};
   Quaternion reference_{1, 0, 0, 0};
   static bool clockwiseHeadingOffset(const Quaternion &reference,
-                                     const Quaternion &current, float &degrees);
+                                    const Quaternion &current, float &degrees);
   bool available_ = false;
   bool referenceValid_ = false;
   float tilt_ = 0.0f;

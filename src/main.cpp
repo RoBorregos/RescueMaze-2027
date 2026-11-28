@@ -1,15 +1,14 @@
 #include "Encoder.h"
+#include "Pins_ID.h"
+#include "RobotStartup.h"
 #include "config.h"
+#include "display.h"
 #include <Arduino.h>
 
 void setup() {
   Serial.begin(Comms::kUsbBaudRate);
-  robot.setupMotors();
-  robot.stop();
-
-  robot.screenBegin();
-  Serial.println("=== RoboCup Rescue Maze ===");
-  robot.screenPrint("READY");
+  RobotStartup::begin(robot);
+  delay(Startup::kSettleMs);
 
   if (Pins::checkpointPin != Pins::kUnassignedPin) {
     pinMode(Pins::checkpointPin, INPUT_PULLDOWN);
@@ -22,6 +21,9 @@ void setup() {
                   Interrupts::backLeftEncoder, RISING);
   attachInterrupt(digitalPinToInterrupt(Pins::encoder[MotorID::kBackRight]),
                   Interrupts::backRightEncoder, RISING);
+
+  if (Debug::kDebugStartup) Serial.println("=== RoboCup Rescue Maze ===");
+  Display::print("READY");
 }
 
 void loop() {}

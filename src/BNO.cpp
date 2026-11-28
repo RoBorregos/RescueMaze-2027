@@ -31,7 +31,7 @@ void BNO::setupBNO() {
     available_ = false;
     referenceValid_ = false;
   }
-  Serial.println("BNO08x unavailable. Encoder heading enabled.");
+  if (Debug::kDebugSensors) Serial.println("BNO08x unavailable; using encoders when possible.");
 }
 
 void BNO::updateBNO() {

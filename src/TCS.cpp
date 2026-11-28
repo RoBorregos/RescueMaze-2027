@@ -4,6 +4,7 @@
 #include <Wire.h>
 
 #include "CalibrationStorage.h"
+#include "config.h"
 
 namespace {
 constexpr uint8_t kAddress = 0x29;
@@ -131,9 +132,11 @@ bool FloorColor::saveCalibration(const FloorCalibration &profile) {
 
 bool TCS::init() {
     ready_ = sensor_.begin();
-    if (!ready_) Serial.println("TCS34725 not found; floor color detection disabled.");
-    else if (sensor_.hasSavedCalibration()) Serial.println("TCS profile loaded from EEPROM.");
-    else Serial.println("TCS using default references; calibrate before running the maze.");
+    if (Debug::kDebugSensors) {
+        if (!ready_) Serial.println("TCS34725 not detected.");
+        else if (sensor_.hasSavedCalibration()) Serial.println("TCS calibration loaded.");
+        else Serial.println("TCS using default references.");
+    }
     return ready_;
 }
 
@@ -157,9 +160,13 @@ void TCS::printRGB() {
     Serial.println(blue_);
 }
 
+FloorTile TCS::readTile() {
+    if (!updateRGBC()) return FloorTile::kUnknown;
+    return sensor_.classify(sample_);
+}
+
 char TCS::getColor() {
-    if (!updateRGBC()) return 'U';
-    switch (sensor_.classify(sample_)) {
+    switch (readTile()) {
       case FloorTile::kBlack: return 'N';
       case FloorTile::kBlue: return 'B';
       case FloorTile::kCheckpoint: return 'C';

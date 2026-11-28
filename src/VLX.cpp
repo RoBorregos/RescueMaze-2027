@@ -62,6 +62,51 @@ bool VLX::prepareBus() {
   return stageUnswitchedSensor();
 }
 
+bool VLX::beginInstalled(VLX (&sensors)[kSlotCount]) {
+    if (!prepareBus()) {
+        if (Debug::kDebugSensors) Serial.println("VLX bus isolation failed.");
+        return false;
+    }
+
+    constexpr uint8_t slots[] = {
+        vlxID::frontRight, vlxID::rightFront, vlxID::frontLeft, vlxID::backLeft,
+        vlxID::leftFront, vlxID::rightBack, vlxID::leftBack, vlxID::backRight,
+    };
+    const auto beginSlot = [&sensors](uint8_t slot) {
+        const uint8_t connector = vlxID::connectors[slot];
+        if (sensors[slot].begin(connector)) {
+            return;
+        }
+        if (Debug::kDebugSensors) {
+            Serial.printf("VLX%u initialization failed.\n", unsigned(connector));
+        }
+        if (connector != Pins::vlxWithoutXshut) {
+            // Isolate a failed switched sensor before releasing another at 0x29.
+            const uint8_t pin = Pins::vlxXshut[connector - 1];
+            digitalWrite(pin, LOW);
+            pinMode(pin, OUTPUT);
+        }
+    };
+
+    // Keep 0x29 free until the switched sensors have unique addresses.
+    uint8_t unswitchedSlot = kSlotCount;
+    for (uint8_t slot : slots) {
+        const uint8_t connector = vlxID::connectors[slot];
+        if (connector == vlxID::kNone) {
+            continue;
+        }
+        if (connector == Pins::vlxWithoutXshut) {
+            unswitchedSlot = slot;
+        } else {
+            beginSlot(slot);
+        }
+    }
+    if (unswitchedSlot != kSlotCount) {
+        beginSlot(unswitchedSlot);
+    }
+    return true;
+}
+
 bool VLX::begin(uint8_t connector) {
   initialized = false;
   lastRangeMm_ = 0;

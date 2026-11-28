@@ -24,7 +24,9 @@ public:
   float getDistance();
   void printDistance();
   VLX();
+  static constexpr uint8_t kSlotCount = sizeof(vlxID::connectors);
   static bool prepareBus();
+  static bool beginInstalled(VLX (&sensors)[kSlotCount]);
   bool begin(uint8_t connector);
   bool readValidMillimeters(uint16_t &millimeters, uint32_t *sampleTimeMs = nullptr);
   WallReading readWall(uint16_t wallDistanceMm);

@@ -8,6 +8,19 @@ constexpr uint8_t kOledAddress = 0x3C;
 constexpr uint32_t kButtonDebounceMs = 300;
 }
 
+namespace Debug {
+// Default for the routine diagnostics below. Override a category to isolate its logs.
+constexpr bool kEnabled = false;
+constexpr bool kDebugStartup = kEnabled;
+constexpr bool kDebugDisplay = kEnabled;
+constexpr bool kDebugSensors = kEnabled;
+constexpr bool kDebugMotion = kEnabled;
+constexpr bool kDebugWalls = kEnabled;
+constexpr bool kDebugFloorColor = kEnabled;
+// PID telemetry can print on every control cycle.
+constexpr bool kDebugPid = false;
+}
+
 namespace Startup {
 // Settle after sensor and motor setup, before running DFS.
 constexpr uint32_t kSettleMs = 500;
@@ -23,7 +36,6 @@ constexpr float kGearRatio = 30.0f;  // Motor revolutions per wheel revolution.
 
 constexpr float kTicksPerWheelRev = kEncoderTicksPerMotorRev * kGearRatio;
 // Apply the existing distance correction to the counts from channel A rising edges.
-// Verify the scale against the measured distance of a 30 cm floor test.
 constexpr float kRisingTickDistanceScale = 0.94891377f;
 constexpr float kCmPerRisingTick =
     (kPi * kWheelDiameterCm / kTicksPerWheelRev) * kRisingTickDistanceScale;
@@ -58,7 +70,6 @@ constexpr float kRampUpCorrectionMax = 15.0f;
 constexpr float kRampDownCorrectionMax = 6.0f;
 constexpr int kMinForwardPwm = 70;
 constexpr int kMaxForwardPwm = 180;
-constexpr bool kDebugPid = false;
 }
 
 namespace Motion {
@@ -120,18 +131,23 @@ constexpr uint32_t kSetupTimeoutMs = 1000;
 }
 
 namespace VlxConfig {
+constexpr uint8_t kStartupAttempts = 3;
+constexpr uint32_t kStartupRetryMs = 100;
 constexpr uint16_t kRangePeriodMs = 100;
 constexpr uint32_t kRangeFreshnessMs = 2 * kRangePeriodMs;
 constexpr float kOutOfRangeCm = 819.0f;
 }
 
 namespace KitConfig {
+constexpr uint16_t kLeftCenterDegrees = 90;
+constexpr uint16_t kLeftFeedDegrees = 50;
 constexpr uint16_t kLeftReleaseDegrees = 10;
-constexpr uint16_t kCenterDegrees = 90;
+constexpr uint16_t kRightCenterDegrees = 90;
+constexpr uint16_t kRightFeedDegrees = 133;
 constexpr uint16_t kRightReleaseDegrees = 170;
 constexpr uint16_t kWiggleDegrees = 6;
 constexpr uint32_t kServoSettleMs = 200;
 constexpr uint32_t kWiggleStepMs = 40;
-constexpr uint32_t kVictimSequenceMs = 5100;
+constexpr uint8_t kVictimBlinkCycles = 5;
 constexpr uint32_t kVictimBlinkMs = 500;
 }

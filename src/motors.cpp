@@ -1,28 +1,41 @@
 #include "motors.h"
 #include "TileAdvance.h"
-#include "Encoder.h"
+#include "display.h"
 #include "Pins_ID.h"
 
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+namespace {
+float advancePidTarget(float remainingCm, bool rampCaution) {
+  const float maxSpeed = rampCaution ? MazeConfig::kTravelSpeedCmS / 3.0f
+                                     : MazeConfig::kTravelSpeedCmS;
+  return Control::toWheelPidTicks(constrain(Motion::kDecelGain * remainingCm,
+                                           Motion::kMinSpeedCmS, maxSpeed));
+}
+
+float checkpointHeadingDegrees(float estimatedHeadingDegrees) {
+    float headingDegrees = fmodf(estimatedHeadingDegrees, 360.0f);
+    if (!isfinite(headingDegrees)) {
+        return headingDegrees;
+    }
+    if (headingDegrees < 0.0f) {
+        headingDegrees += 360.0f;
+    }
+    if (headingDegrees > 315.0f || headingDegrees <= 45.0f) {
+        return 0.0f;
+    }
+    if (headingDegrees <= 135.0f) {
+        return 90.0f;
+    }
+    if (headingDegrees <= 225.0f) {
+        return 180.0f;
+    }
+    return 270.0f;
+}
+}
+
+// Chassis setup and wheel control
 motors::motors() {}
 
-void motors::setupMotors(bool initializeMazeSensors) {
-  Wire.setSDA(Pins::i2cSda);
-  Wire.setSCL(Pins::i2cScl);
-  Wire.begin();
-  Wire1.setSDA(Pins::i2c1Sda);
-  Wire1.setSCL(Pins::i2c1Scl);
-  Wire1.begin();
-  Wire.setClock(Comms::kI2cClockHz);
-  Wire1.setClock(Comms::kI2cClockHz);
-  bno.setupBNO();
-  if (initializeMazeSensors) {
-    resetVlx();
-    setupTCS();
-  } else {
-    bno.resetOrientation();
-  }
-
+void motors::setupMotors() {
   for (uint8_t i = 0; i < 4; i++) {
     motor[i].initialize(Pins::digitalOne[i], Pins::digitalTwo[i],
                         Pins::pwmPin[i], i);
@@ -32,20 +45,15 @@ void motors::setupMotors(bool initializeMazeSensors) {
   rampDownPID.changeConstants(kP_RampDown, kI_RampDown, kD_RampDown, rampTime);
 
   targetAngle = 0;
-  delay(Startup::kSettleMs);
-}
-void motors::printAngle() {
-  double angulo = bno.getOrientationX();
-  Serial.println(angulo);
 }
 
 bool motors::checkEncoderHealth() {
   const uint32_t now = millis();
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) {
-    if (encoderHealth_.observe(wheel, motor[wheel].getTotalEncoderTics(),
-                               motor[wheel].getSpeed(), now)) {
-      Serial.print("Encoder signal lost on wheel slot ");
-      Serial.println(wheel);
+    const bool signalLost = encoderHealth_.observe(
+        wheel, motor[wheel].getTotalEncoderTics(), motor[wheel].getSpeed(), now);
+    if (signalLost && Debug::kDebugMotion) {
+      Serial.printf("Encoder signal lost on wheel %u.\n", unsigned(wheel));
     }
   }
   if (encoderHealth_.hasFeedback()) return true;
@@ -69,7 +77,7 @@ void motors::PID_Wheel(float targetSpeed, int i) {
   const float speed_setpoint = targetSpeed;
   int reference_pwm = motor[i].getSpeed();
   const float speedTics = fabsf(motor[i].getTicsSpeed());
-  if (Control::kDebugPid) {
+  if (Debug::kDebugPid) {
     Serial.print("reference_pwm: ");
     Serial.println(reference_pwm);
     Serial.print("speedTics: ");
@@ -81,6 +89,7 @@ void motors::PID_Wheel(float targetSpeed, int i) {
   motor[i].setSpeed(speed);
   if (encoderHealth_.failed(partner)) motor[partner].setSpeed(speed);
 }
+
 void motors::PID_AllWheels(float targetSpeed) {
   for (uint8_t i = 0; i < 4; i++) {
     PID_Wheel(targetSpeed, i);
@@ -97,7 +106,7 @@ void motors::pidEncoders(float speedReference, bool ahead) {
   const float headingError = remainderf(targetAngle + changeAngle - estimatedHeading_, 360.0f);
   float AngleError = headingValid ? pidBno.calculate_PID(headingError, 0.0f) : 0.0f;
   AngleError = constrain(AngleError, -Control::kHeadingCorrectionMax, Control::kHeadingCorrectionMax);
-  if (Control::kDebugPid) Serial.println(AngleError);
+  if (Debug::kDebugPid) Serial.println(AngleError);
   if (!ahead)
     AngleError = -AngleError;
   PID_Wheel(speedReference + AngleError, MotorID::kFrontLeft);
@@ -106,14 +115,119 @@ void motors::pidEncoders(float speedReference, bool ahead) {
   PID_Wheel(speedReference - AngleError, MotorID::kBackRight);
 }
 
-namespace {
-float advancePidTarget(float remainingCm, bool rampCaution) {
-  const float maxSpeed = rampCaution ? MazeConfig::kTravelSpeedCmS / 3.0f
-                                     : MazeConfig::kTravelSpeedCmS;
-  return Control::toWheelPidTicks(constrain(Motion::kDecelGain * remainingCm,
-                                           Motion::kMinSpeedCmS, maxSpeed));
+void motors::setSpeed(uint16_t speed) {
+  if (speed != 0 && !checkEncoderHealth()) return;
+  for (uint8_t i = 0; i < 4; i++) {
+    motor[i].setSpeed(speed);
+  }
 }
+
+void motors::setahead() {
+  for (int i = 0; i < 4; i++) {
+    motor[i].ahead();
+  }
+  inMotion = true;
 }
+
+void motors::setback() {
+  for (int i = 0; i < 4; i++) {
+    motor[i].back();
+  }
+}
+
+void motors::setright() {
+  motor[MotorID::kBackLeft].ahead();
+  motor[MotorID::kBackRight].back();
+  motor[MotorID::kFrontLeft].ahead();
+  motor[MotorID::kFrontRight].back();
+}
+
+void motors::setleft() {
+  motor[MotorID::kBackLeft].back();
+  motor[MotorID::kBackRight].ahead();
+  motor[MotorID::kFrontLeft].back();
+  motor[MotorID::kFrontRight].ahead();
+}
+
+void motors::setrightTraslation() {
+  motor[MotorID::kBackLeft].stop();
+  motor[MotorID::kBackRight].back();
+  motor[MotorID::kFrontLeft].stop();
+  motor[MotorID::kFrontRight].back();
+}
+
+void motors::setleftTraslation() {
+  motor[MotorID::kBackLeft].back();
+  motor[MotorID::kBackRight].stop();
+  motor[MotorID::kFrontLeft].back();
+  motor[MotorID::kFrontRight].stop();
+}
+
+void motors::stop() {
+  for (uint8_t i = 0; i < 4; i++) {
+    motor[i].stop();
+  }
+  setSpeed(0);
+  encoderHealth_.endMotion();
+  inMotion = false;
+}
+
+// Wheel feedback
+void motors::resetTics() {
+  for (uint8_t i = 0; i < 4; i++) {
+    motor[i].resetTics();
+  }
+}
+
+double motors::getAverageTicks() {
+  checkEncoderHealth();
+  int counts[MotorID::kCount];
+  for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
+    counts[wheel] = abs(motor[wheel].getTics());
+  return encoderHealth_.average(counts);
+}
+
+double motors::getTicsSpeed() {
+  checkEncoderHealth();
+  float speeds[MotorID::kCount];
+  for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
+    speeds[wheel] = fabsf(motor[wheel].getTicsSpeed());
+  return encoderHealth_.average(speeds);
+}
+
+float motors::getCurrentDistanceCm() {
+  return getAverageTicks() * Geometry::kCmPerRisingTick;
+}
+
+void motors::printSpeeds() {
+  float speedM1 = motor[0].getSpeed();
+  float speedM2 = motor[1].getSpeed();
+  float speedM3 = motor[2].getSpeed();
+  float speedM4 = motor[3].getSpeed();
+  Serial.println("speed:");
+  Serial.print("Motor1:");
+  Serial.print(speedM1);
+  Serial.print("Motor2:");
+  Serial.print(speedM2);
+  Serial.print("Motor3:");
+  Serial.print(speedM3);
+  Serial.print("Motor4:");
+  Serial.println(speedM4);
+}
+
+// Distance and tile movement
+void motors::moveDistance(uint8_t targetDistance, bool ahead) {
+  ahead ? setahead() : setback();
+  resetTics();
+  while (checkEncoderHealth() && getCurrentDistanceCm() < targetDistance) {
+    if (buttonPressed)
+      break;
+    pidEncoders((kMinSpeedForward + kMaxSpeedForward) / 2, ahead);
+  }
+  stop();
+}
+
+void motors::back() { setback(); }
 
 void motors::ahead() {
   blueTile = false;
@@ -190,8 +304,8 @@ void motors::ahead() {
       if (validWall) {
         wallCm = sampleCm;
         lastWallEncoderCm = getCurrentDistanceCm();
-      } else {
-        Serial.println("Wall reference lost; finishing tile by encoders.");
+      } else if (Debug::kDebugWalls) {
+        Serial.println("Wall reference lost; using encoders.");
       }
     }
     remaining = advance.remainingCm(getCurrentDistanceCm(), validWall, wallCm);
@@ -217,7 +331,7 @@ void motors::ahead() {
           wallCm = candidateCm;
           lastWallEncoderCm = encoderCm;
           remaining = advance.remainingCm(encoderCm, true, wallCm);
-          Serial.println("Front wall confirmed; using it to finish this tile.");
+          if (Debug::kDebugWalls) Serial.println("Front wall confirmed; centering on it.");
         }
       } else {
         candidate.reset();
@@ -231,41 +345,22 @@ void motors::ahead() {
   resetTics();
 }
 
-void motors::checkTileColor(bool atEnd) {
-  if (!floorColorReady_ || buttonPressed) return;
-  const uint32_t now = millis();
-  if (!atEnd && now - lastFloorColorSampleMs_ < MazeConfig::kFloorColorSampleMs) return;
-  lastFloorColorSampleMs_ = now;
-  const char tileColor = tcs_.getColor();
-  if (tileColor == kBlackColor) {
-    stop();
-    const long returnTics = getAverageTicks();
-    blackTile = true;
-    Serial.println("Black Tile");
-    resetTics();
-    const uint32_t retreatStart = millis();
-    while (getAverageTicks() < returnTics && !buttonPressed &&
-           checkEncoderHealth() && millis() - retreatStart < MazeConfig::kBlackTileRetreatTimeoutMs) {
-      setback();
-      const float remainingCm = (returnTics - getAverageTicks()) * Geometry::kCmPerRisingTick;
-      pidEncoders(advancePidTarget(remainingCm, false), false);
+float motors::findNearest(float number, const float numbers[], uint8_t size,
+                            bool frontVlx) {
+  if (frontVlx)
+    number -= kTileLength;
+  else if (!frontVlx)
+    number += kTileLength;
+  float nearest = numbers[0];
+  float minDifference = abs(number - numbers[0]);
+  for (uint8_t i = 1; i < size; i++) {
+    float currentDifference = abs(number - numbers[i]);
+    if (currentDifference < minDifference) {
+      nearest = numbers[i];
+      minDifference = currentDifference;
     }
-    stop();
-    if (!buttonPressed && getAverageTicks() < returnTics) {
-      Serial.println("Stopped: could not return from black tile.");
-      while (true) delay(50);
-    }
-    resetTics();
-  } else if (tileColor == kBlueColor && atEnd) {
-    // screenPrint("Blue Tile");
-    Serial.println("Blue Tile");
-    blueTile = true;
-    wait(MazeConfig::kBlueTileWaitMs);
-  } else if (tileColor == kCheckpointColor && atEnd) {
-    checkpoint = true;
-    Serial.println("Checkpoint Tile");
-    // screenPrint("Checkpoint Tile");
   }
+  return nearest;
 }
 
 float motors::nearWall() {
@@ -305,73 +400,62 @@ bool motors::passObstacle() {
   targetAngle = originalHeading;
   return restored;
 }
-/*
-void motors::limitCrash(){
-    float targetAngle_=targetAngle;
-    bool leftState=limitSwitch_[LimitSwitchID::kLeft].getState();
-    bool rightState=limitSwitch_[LimitSwitchID::kRight].getState();
-    if(slope) return;
-    if(rampState!=0 ){
-        if(leftState || rightState) limitColition=true;
-        return;
-    }
-    if((leftState && rightState) || (!leftState && !rightState)){
-        return;
-    }
-    else if(rightState){
-        screenPrint("RightLimit");
-        Serial.println("rightlimit");
-        if(targetAngle==360){
-            targetAngle=0;
-        }
-        rotate(targetAngle+25);
-    }else if(leftState){
-        screenPrint("leftLimit");
-        Serial.println("rightlimit");
-        if(targetAngle==0){
-            targetAngle=360;
-        }
-        rotate(targetAngle-25);
-    }
-    delay(300);
-    moveDistance(kTileLength/6,false);
-    delay(300);
-    targetAngle=targetAngle_;
-    rotate(targetAngle);
-    limitColition=false;
-}
-*/
-float motors::findNearest(float number, const float numbers[], uint8_t size,
-                            bool frontVlx) {
-  if (frontVlx)
-    number -= kTileLength;
-  else if (!frontVlx)
-    number += kTileLength;
-  float nearest = numbers[0];
-  float minDifference = abs(number - numbers[0]);
-  for (uint8_t i = 1; i < size; i++) {
-    float currentDifference = abs(number - numbers[i]);
-    if (currentDifference < minDifference) {
-      nearest = numbers[i];
-      minDifference = currentDifference;
-    }
+
+WallReading motors::readWall(uint8_t direction) {
+  uint8_t relativeDir = 0;
+  int deltaTargetAngle = static_cast<int>(targetAngle);
+  switch (deltaTargetAngle) {
+  case 0:
+  case 360:
+    relativeDir = 0;
+    break;
+  case 90:
+    relativeDir = 1;
+    break;
+  case 180:
+    relativeDir = 2;
+    break;
+  case 270:
+    relativeDir = 3;
+    break;
+  default:
+    // Unexpected orientation, keep default (front)
+    relativeDir = 0;
+    break;
   }
-  return nearest;
-}
-void motors::back() { setback(); }
-bool motors::right() {
-  Serial.println("right");
-  return rotate(targetAngle + 90.0f);
-}
-bool motors::left() {
-  Serial.println("left");
-  return rotate(targetAngle - 90.0f);
+  constexpr uint8_t slotsBySide[][2] = {
+      {vlxID::frontLeft, vlxID::frontRight},
+      {vlxID::rightFront, vlxID::rightBack},
+      {vlxID::backLeft, vlxID::backRight},
+      {vlxID::leftFront, vlxID::leftBack},
+  };
+  if (direction >= 4) return WallReading::kUnknown;
+  const uint8_t robotSide = rulet[relativeDir][direction];
+  const auto &slots = slotsBySide[robotSide];
+  const uint16_t wallDistance = robotSide == 0 ? MazeConfig::kFrontWallDistanceMm :
+                                robotSide == 2 ? MazeConfig::kBackWallDistanceMm :
+                                                 MazeConfig::kSideWallDistanceMm;
+  const bool firstInstalled = vlx[slots[0]].initialized;
+  const bool secondInstalled = vlx[slots[1]].initialized;
+
+  const WallReading first = firstInstalled ? vlx[slots[0]].readWall(wallDistance)
+                                             : WallReading::kUnknown;
+  const WallReading second = secondInstalled ? vlx[slots[1]].readWall(wallDistance)
+                                             : WallReading::kUnknown;
+  WallReading result = firstInstalled ? first : second;
+  if (firstInstalled && secondInstalled && first != second) {
+    result = WallReading::kUnknown;
+  }
+  if (Debug::kDebugWalls) {
+    constexpr const char *sideNames[] = {"front", "right", "back", "left"};
+    const char *status = result == WallReading::kWall ? "wall" :
+                         result == WallReading::kOpen ? "open" : "unknown";
+    Serial.printf("Wall check (%s): %s.\n", sideNames[robotSide], status);
+  }
+  return result;
 }
 
-float motors::calculateAngularDistance() {
-  bno.tryReadHeading(estimatedHeading_);
-  return remainderf(targetAngle - estimatedHeading_, 360.0f);
-}
+// Heading and turns
 float motors::encoderTurnDegrees(const int *startTicks) {
   int ticks[MotorID::kCount];
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
@@ -416,14 +500,14 @@ bool motors::rotate(float headingDegrees, TurnFeedback feedback) {
       }
     } else {
       if (feedback == TurnFeedback::kBnoOnly) {
-        Serial.println("Giro interrumpido: se perdio el rumbo BNO.");
+        Serial.println("Turn aborted: BNO heading unavailable.");
         break;
       }
       if (!encoderHealth_.hasFeedbackOnBothSides()) {
-        Serial.println("Giro interrumpido: se necesita un encoder funcional por lado.");
+        Serial.println("Turn aborted: encoder feedback missing on one side.");
         break;
       }
-      if (!usingEncoders) Serial.println("BNO unavailable. Turning with encoders.");
+      if (!usingEncoders && Debug::kDebugMotion) Serial.println("BNO unavailable; turning by encoders.");
       usingEncoders = true;
       estimatedHeading_ = anchorHeading + encoderTurnDegrees(anchorTicks);
     }
@@ -459,272 +543,54 @@ bool motors::rotate(float headingDegrees, TurnFeedback feedback) {
   return reachedTarget;
 }
 
-float motors::changeSpeedMove(bool encoders, bool rotate, int targetDistance,
-                              bool frontVlx) {
-  float speed;
-  float missingDistance, missingAngle;
-  if (rotate == true) {
-    missingAngle = fabsf(calculateAngularDistance());
-    speed = Control::toWheelPidTicks(constrain(Motion::kTurnSpeedGain * missingAngle,
-                                               Motion::kMinTurnSpeedCmS, Motion::kTurnSpeedCmS));
-    PID_AllWheels(speed);
-    return 0;
-  } else {
-    if (encoders == true) {
-      speed =
-          map(getAverageTicks(), 0, kTicsPerTile, Control::kMaxForwardPwm, Control::kMinForwardPwm);
-      missingDistance =
-          kTileLength - (getAverageTicks() * kTileLength / kTicsPerTile);
-      return speed;
-    } else {
-      missingDistance = abs((frontVlx ? vlx[vlxID::frontLeft].getDistance()
-                                      : vlx[vlxID::backLeft].getDistance()) -
-                            targetDistance); // intercambiar vlx
-      speed = frontVlx ? map(missingDistance, kTileLength, 0, Control::kMaxForwardPwm,
-                             Control::kMinForwardPwm)
-                       : map(missingDistance, kTileLength, 0, Control::kMaxForwardPwm,
-                             Control::kMinForwardPwm);
-      speed = constrain(speed, Control::kMinForwardPwm, Control::kMaxForwardPwm);
-      return speed;
-    }
-  }
+bool motors::left() {
+  if (Debug::kDebugMotion) Serial.println("Turn requested: left.");
+  return rotate(targetAngle - 90.0f);
 }
 
-void motors::setSpeed(uint16_t speed) {
-  if (speed != 0 && !checkEncoderHealth()) return;
-  for (uint8_t i = 0; i < 4; i++) {
-    motor[i].setSpeed(speed);
-  }
-}
-void motors::setahead() {
-  for (int i = 0; i < 4; i++) {
-    motor[i].ahead();
-  }
-  inMotion = true;
-}
-void motors::setback() {
-  for (int i = 0; i < 4; i++) {
-    motor[i].back();
-  }
-  // inMotion=true;
-}
-void motors::setright() {
-  motor[MotorID::kBackLeft].ahead();
-  motor[MotorID::kBackRight].back();
-  motor[MotorID::kFrontLeft].ahead();
-  motor[MotorID::kFrontRight].back();
-  // inMotion=true;
-}
-void motors::setleft() {
-  motor[MotorID::kBackLeft].back();
-  motor[MotorID::kBackRight].ahead();
-  motor[MotorID::kFrontLeft].back();
-  motor[MotorID::kFrontRight].ahead();
-  // inMotion=true;
-}
-void motors::setrightTraslation() {
-  motor[MotorID::kBackLeft].stop();
-  motor[MotorID::kBackRight].back();
-  motor[MotorID::kFrontLeft].stop();
-  motor[MotorID::kFrontRight].back();
-  // inMotion=true;
-}
-void motors::setleftTraslation() {
-  motor[MotorID::kBackLeft].back();
-  motor[MotorID::kBackRight].stop();
-  motor[MotorID::kFrontLeft].back();
-  motor[MotorID::kFrontRight].stop();
-  // inMotion=true;
+bool motors::right() {
+  if (Debug::kDebugMotion) Serial.println("Turn requested: right.");
+  return rotate(targetAngle + 90.0f);
 }
 
-void motors::stop() {
-  for (uint8_t i = 0; i < 4; i++) {
-    motor[i].stop();
-  }
-  setSpeed(0);
-  encoderHealth_.endMotion();
-  inMotion = false;
-}
-void motors::printSpeeds() {
-  float speedM1 = motor[0].getSpeed();
-  float speedM2 = motor[1].getSpeed();
-  float speedM3 = motor[2].getSpeed();
-  float speedM4 = motor[3].getSpeed();
-  Serial.println("speed:");
-  Serial.print("Motor1:");
-  Serial.print(speedM1);
-  Serial.print("Motor2:");
-  Serial.print(speedM2);
-  Serial.print("Motor3:");
-  Serial.print(speedM3);
-  Serial.print("Motor4:");
-  Serial.println(speedM4);
-}
-void motors::resetTics() {
-  for (uint8_t i = 0; i < 4; i++) {
-    motor[i].resetTics();
-  }
-}
-double motors::getAverageTicks() {
-  checkEncoderHealth();
-  int counts[MotorID::kCount];
-  for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
-    counts[wheel] = abs(motor[wheel].getTics());
-  return encoderHealth_.average(counts);
-}
-double motors::getTicsSpeed() {
-  checkEncoderHealth();
-  float speeds[MotorID::kCount];
-  for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
-    speeds[wheel] = fabsf(motor[wheel].getTicsSpeed());
-  return encoderHealth_.average(speeds);
-}
-void motors::setupVlx(const uint8_t index) {
-  if (vlx[index].begin(vlxID::connectors[index])) return;
-  Serial.print("VLX failed at connector ");
-  const uint8_t connector = vlxID::connectors[index];
-  Serial.println(connector);
-  if (connector != Pins::vlxWithoutXshut) {
-    // Keep a failed switched sensor off the bus before starting the next one.
-    const uint8_t pin = Pins::vlxXshut[connector - 1];
-    digitalWrite(pin, LOW);
-    pinMode(pin, OUTPUT);
-  }
-}
-void motors::resetVlx() {
-  if (!VLX::prepareBus()) {
-    Serial.println("VLX: failed to isolate the sensor without XSHUT.");
-    while (true) delay(50);
-  }
-  constexpr uint8_t slots[] = {
-      vlxID::frontRight, vlxID::rightFront, vlxID::frontLeft, vlxID::backLeft, vlxID::leftFront,
-      vlxID::rightBack, vlxID::leftBack, vlxID::backRight,
-  };
-  // Keep 0x29 free until the switched sensors have unique addresses.
-  constexpr uint8_t noSlot = sizeof(vlxID::connectors);
-  uint8_t unswitchedSlot = noSlot;
-  for (uint8_t slot : slots) {
-    const uint8_t connector = vlxID::connectors[slot];
-    if (connector == vlxID::kNone) continue;
-    if (connector == Pins::vlxWithoutXshut)
-      unswitchedSlot = slot;
-    else
-      setupVlx(slot);
-  }
-  if (unswitchedSlot != noSlot) setupVlx(unswitchedSlot);
+void motors::resetOrientation() {
+    bno.resetOrientation();
+    estimatedHeading_ = 0.0f;
+    targetAngle = 0;
 }
 
-/*
-float motors::AverageLeftDistance(){
-    float frontLeftDistance=vlx[vlxID::frontLeft].getDistance();
-    float leftDistance=vlx[vlxID::leftFront].getDistance();
-
-    if (frontLeftDistance <= maxVlxDistance && leftDistance <= maxVlxDistance) {
-        return (frontLeftDistance+leftDistance)/2;
-    } else if (frontLeftDistance > maxVlxDistance && leftDistance <=
-maxVlxDistance) { return leftDistance; } else if (frontLeftDistance <=
-maxVlxDistance && leftDistance > maxVlxDistance) { return frontLeftDistance;
-    }
-    else {
-        return maxVlxDistance;
-    }
-}
-float motors::AverageRightDistance(){
-    float rightDownDistance=vlx[vlxID::rightDown].getDistance();
-    float rightDistance=vlx[vlxID::rightFront].getDistance();
-
-    if (rightDownDistance <= maxVlxDistance && rightDistance <= maxVlxDistance)
-{ return (rightDownDistance+rightDistance)/2; } else if (rightDownDistance >
-maxVlxDistance && rightDistance <= maxVlxDistance) { return rightDistance; }
-else if (rightDownDistance <= maxVlxDistance && rightDistance > maxVlxDistance)
-{ return rightDownDistance;
-    }
-    else {
-        return maxVlxDistance;
-    }
-}
-*/
-WallReading motors::readWall(uint8_t direction) {
-  uint8_t relativeDir = 0;
-  int deltaTargetAngle = static_cast<int>(targetAngle);
-  switch (deltaTargetAngle) {
-  case 0:
-  case 360:
-    relativeDir = 0;
-    break;
-  case 90:
-    relativeDir = 1;
-    break;
-  case 180:
-    relativeDir = 2;
-    break;
-  case 270:
-    relativeDir = 3;
-    break;
-  default:
-    // Unexpected orientation, keep default (front)
-    relativeDir = 0;
-    break;
-  }
-  constexpr uint8_t slotsBySide[][2] = {
-      {vlxID::frontLeft, vlxID::frontRight},
-      {vlxID::rightFront, vlxID::rightBack},
-      {vlxID::backLeft, vlxID::backRight},
-      {vlxID::leftFront, vlxID::leftBack},
-  };
-  if (direction >= 4) return WallReading::kUnknown;
-  const uint8_t robotSide = rulet[relativeDir][direction];
-  const auto &slots = slotsBySide[robotSide];
-  const uint16_t wallDistance = robotSide == 0 ? MazeConfig::kFrontWallDistanceMm :
-                                robotSide == 2 ? MazeConfig::kBackWallDistanceMm :
-                                                 MazeConfig::kSideWallDistanceMm;
-  const bool firstInstalled = vlx[slots[0]].initialized;
-  const bool secondInstalled = vlx[slots[1]].initialized;
-
-  const WallReading first = firstInstalled ? vlx[slots[0]].readWall(wallDistance)
-                                             : WallReading::kUnknown;
-  const WallReading second = secondInstalled ? vlx[slots[1]].readWall(wallDistance)
-                                             : WallReading::kUnknown;
-  if (firstInstalled && secondInstalled) {
-    if (first == second) return first;
-    return WallReading::kUnknown;
-  }
-  return firstInstalled ? first : second;
-}
-
+// Ramp movement
 bool motors::rampInFront() {
   uint16_t leftMm, rightMm;
   return vlx[vlxID::frontLeft].readValidMillimeters(leftMm) &&
          vlx[vlxID::frontRight].readValidMillimeters(rightMm) &&
          (static_cast<int>(leftMm) - rightMm) / 10.0f >= MazeConfig::kRampFrontDifferenceCm;
 }
+
 bool motors::isRamp() {
   float currentOrientationY = bno.getOrientationY();
-  // screenPrint("isRamp");
   if (abs(currentOrientationY) > Motion::kSlopeAngleDegrees)
     slope = true;
   if (currentOrientationY >= kMinRampOrientation ||
       currentOrientationY <= -kMinRampOrientation) {
 
     if (currentOrientationY <= -kMinRampOrientation) {
-      // screenPrint("Ramp detected");
       ramp();
       return true;
     } else if (currentOrientationY > kMinRampOrientation) {
-      // screenPrint("Ramp detected");
       ramp();
       return true;
     }
   }
   return false;
 }
+
 void motors::ramp() {
   resetTics();
   setahead();
   while (bno.getOrientationY() > Motion::kSlopeAngleDegrees && checkEncoderHealth()) {
     if (buttonPressed == true)
       break;
-    // limitCrash();
     if (limitColition == true) {
       stop();
       break;
@@ -745,13 +611,13 @@ void motors::ramp() {
     } else {
       pidEncoders(kSpeedRampUp, true);
     }
-    rampState = 1;
-    screenPrint("rampUp");
+    const bool enteringRampUp = rampState != rampID::kUp;
+    rampState = rampID::kUp;
+    if (Debug::kDebugMotion && enteringRampUp) Display::print("Ramp up");
   }
   while (bno.getOrientationY() < -Motion::kSlopeAngleDegrees && checkEncoderHealth()) {
     if (buttonPressed == true)
       break;
-    // limitCrash();
     if (limitColition == true)
       break;
     float error;
@@ -771,7 +637,6 @@ void motors::ramp() {
       pidEncoders(kSpeedRampDown, true);
     }
     rampState = 2;
-    // screenPrint("rampDown");
   }
   if (!isfinite(bno.getOrientationY()) || !encoderHealth_.hasFeedback()) {
     rampState = rampID::kNone;
@@ -792,14 +657,13 @@ void motors::ramp() {
     const float exitHeading = targetAngle;
     bool aligned = rotate(exitHeading);
     if (!aligned && !buttonPressed && encoderHealth_.hasFeedback()) {
-      Serial.println("Salida de rampa: reintentando alinear el rumbo.");
+      if (Debug::kDebugMotion) Serial.println("Retrying ramp exit alignment.");
       wait(100);
       if (!buttonPressed) aligned = rotate(exitHeading);
     }
     rampRealignmentPending_ = !aligned;
     if (rampRealignmentPending_) {
-      Serial.printf("Salida de rampa: alineacion pendiente. Objetivo %.1f, rumbo estimado %.1f grados.\n",
-                    exitHeading, estimatedHeading_);
+      Serial.println("Ramp exit alignment incomplete.");
     }
   }
 
@@ -810,140 +674,64 @@ void motors::ramp() {
   if (!rampRealignmentPending_) wait(100);
 }
 
-void motors::moveDistance(uint8_t targetDistance, bool ahead) {
-  // screenPrint("leaving");
-  ahead ? setahead() : setback();
-  resetTics();
-  while (checkEncoderHealth() && getCurrentDistanceCm() < targetDistance) {
-    if (buttonPressed)
-      break;
-    pidEncoders((kMinSpeedForward + kMaxSpeedForward) / 2, ahead);
-  }
-  stop();
-}
-
-float motors::getCurrentDistanceCm() {
-  return getAverageTicks() * Geometry::kCmPerRisingTick;
-}
-
-float motors::getAngleOrientation() {
-  bno.tryReadHeading(estimatedHeading_);
-  float currentAngle = fmodf(estimatedHeading_, 360.0f);
-  if (currentAngle < 0.0f) currentAngle += 360.0f;
-  if ((currentAngle > 315 && currentAngle <= 360) ||
-      (currentAngle >= 0 && currentAngle <= 45))
-    return 0;
-  else if (currentAngle > 45 && currentAngle <= 135)
-    return 90;
-  else if (currentAngle > 135 && currentAngle <= 225)
-    return 180;
-  else if (currentAngle > 225 && currentAngle <= 315)
-    return 270;
-  else
-    return currentAngle;
-}
-
-void motors::resetOrientation() {
-  bno.resetOrientation();
-  estimatedHeading_ = 0.0f;
-  targetAngle = 0;
-}
-void motors::checkpointElection() {
-  float angleOrientation = getAngleOrientation();
-  Serial.println("angle");
-  String print;
-  print = static_cast<String>(angleOrientation);
-  // screenPrint(print);
-  Serial.println(angleOrientation);
-  constexpr float angleThreshold = Motion::kCheckpointAngleToleranceDegrees;
-  const float currentAngle = angleOrientation + remainderf(estimatedHeading_ - angleOrientation, 360.0f);
-  if (abs(currentAngle - angleOrientation) < angleThreshold) {
-    return;
-  }
-  if (!rotate(angleOrientation)) return;
-  if ((currentAngle - angleOrientation) < -angleThreshold) {
-    ahead();
-    if (left()) ahead();
-  } else if ((currentAngle - angleOrientation) > angleThreshold) {
-    ahead();
-    if (right()) ahead();
-  }
-  return;
-}
-
-void motors::victimSequence() {
-  const uint32_t startedMs = millis();
-  while (millis() - startedMs < KitConfig::kVictimSequenceMs) {
-    screenPrint("Victim");
-    delay(KitConfig::kVictimBlinkMs);
-    screenPrint(" ");
-    delay(KitConfig::kVictimBlinkMs);
-  }
-}
-
-void motors::harmedVictim() {
-  victimSequence();
-  if (kitState == kitID::kRight) {
-    // screenPrint("Right");
-    kitRight(2);
-  } else if (kitState == kitID::kLeft) {
-    // screenPrint("Left");
-    kitLeft(2);
-  }
-  // screenPrint("");
-}
-
-void motors::stableVictim() {
-  // screenPrint("Stable");
-  victimSequence();
-  if (kitState == kitID::kRight) {
-    kitRight(1);
-  } else if (kitState == kitID::kLeft) {
-    kitLeft(1);
-  }
-  // screenPrint("");
-}
-
-void motors::unharmedVictim() {
-  // screenPrint("Unharmed");
-  victimSequence();
-  // screenPrint("");
-}
-
-void motors::kitLeft(uint8_t n) {
-  for (uint8_t i = 0; i < n; i++) {
-    writeServo(servoPosRight);
-    writeServo(servoPosLeft);
-    writeServo(KitConfig::kLeftReleaseDegrees);
-    writeServo(servoPosLeft);
-    writeServo(KitConfig::kCenterDegrees);
-  }
-}
-void motors::writeServo(uint16_t servoAngle) {
-  servo.write(servoAngle);
-  delay(KitConfig::kServoSettleMs);
-  if ((servoAngle != KitConfig::kLeftReleaseDegrees && servoAngle != KitConfig::kCenterDegrees) && servoAngle != KitConfig::kRightReleaseDegrees) {
-    for (uint8_t i = 0; i < 4; i++) {
-      servo.write(servoAngle - KitConfig::kWiggleDegrees);
-      delay(KitConfig::kWiggleStepMs);
-      servo.write(servoAngle + KitConfig::kWiggleDegrees);
-      delay(KitConfig::kWiggleStepMs);
+// Floor events and checkpoint alignment
+void motors::checkTileColor(bool atEnd) {
+  if (!MazeConfig::kUseFloorColor || !tcs_.isReady() || buttonPressed) return;
+  const uint32_t now = millis();
+  if (!atEnd && now - lastFloorColorSampleMs_ < MazeConfig::kFloorColorSampleMs) return;
+  lastFloorColorSampleMs_ = now;
+  const FloorTile tile = tcs_.readTile();
+  if (tile == FloorTile::kBlack) {
+    stop();
+    const long returnTics = getAverageTicks();
+    blackTile = true;
+    if (Debug::kDebugFloorColor) Serial.println("Black tile detected.");
+    resetTics();
+    const uint32_t retreatStart = millis();
+    while (getAverageTicks() < returnTics && !buttonPressed &&
+           checkEncoderHealth() && millis() - retreatStart < MazeConfig::kBlackTileRetreatTimeoutMs) {
+      setback();
+      const float remainingCm = (returnTics - getAverageTicks()) * Geometry::kCmPerRisingTick;
+      pidEncoders(advancePidTarget(remainingCm, false), false);
     }
+    stop();
+    if (!buttonPressed && getAverageTicks() < returnTics) {
+      Serial.println("Stopped: black tile retreat incomplete.");
+      while (true) delay(50);
+    }
+    resetTics();
+  } else if (tile == FloorTile::kBlue && atEnd) {
+    if (Debug::kDebugFloorColor) Serial.println("Blue tile detected.");
+    blueTile = true;
+    wait(MazeConfig::kBlueTileWaitMs);
+  } else if (tile == FloorTile::kCheckpoint && atEnd) {
+    checkpoint = true;
+    if (Debug::kDebugFloorColor) Serial.println("Checkpoint tile detected.");
   }
 }
-void motors::kitRight(uint8_t n) {
-  for (uint8_t i = 0; i < n; i++) {
-    writeServo(servoPosLeft);
-    writeServo(servoPosRight);
-    writeServo(KitConfig::kRightReleaseDegrees);
-    writeServo(servoPosRight);
-    writeServo(KitConfig::kCenterDegrees);
-  }
-}
-void motors::reloadKits() {
-  writeServo(servoPosLeft);
-  writeServo(servoPosRight);
-  writeServo(KitConfig::kCenterDegrees);
+
+void motors::alignAtCheckpoint() {
+    bno.tryReadHeading(estimatedHeading_);
+    const float targetHeadingDegrees = checkpointHeadingDegrees(estimatedHeading_);
+    if (Debug::kDebugMotion) {
+        Serial.printf("Checkpoint target heading: %.1f degrees.\n", targetHeadingDegrees);
+    }
+
+    constexpr float toleranceDegrees = Motion::kCheckpointAngleToleranceDegrees;
+    const float currentHeadingDegrees = targetHeadingDegrees +
+        remainderf(estimatedHeading_ - targetHeadingDegrees, 360.0f);
+    const float errorDegrees = currentHeadingDegrees - targetHeadingDegrees;
+
+    if (fabsf(errorDegrees) < toleranceDegrees || !rotate(targetHeadingDegrees)) {
+        return;
+    }
+    if (errorDegrees < -toleranceDegrees) {
+        ahead();
+        if (left()) ahead();
+    } else if (errorDegrees > toleranceDegrees) {
+        ahead();
+        if (right()) ahead();
+    }
 }
 
 void motors::wait(unsigned long targetTime) {
@@ -952,27 +740,4 @@ void motors::wait(unsigned long targetTime) {
     if (buttonPressed)
       break;
   }
-}
-void motors::wifiPrint(String, float) {
-  // client.print(message);
-  // client.println(i);
-  // Serial.println("Enviado: ");
-}
-
-void motors::setupTCS() {
-  floorColorReady_ = MazeConfig::kUseFloorColor && tcs_.init();
-  bno.resetOrientation();
-}
-
-void motors::screenBegin() {
-  display.begin(SSD1306_SWITCHCAPVCC, Comms::kOledAddress, true, false);
-  Serial.println("Screen initialized");
-}
-void motors::screenPrint(String output) {
-  display.clearDisplay();
-  display.setTextSize(2);
-  display.setTextColor(WHITE);
-  display.setCursor(0, 10);
-  display.println(output);
-  display.display();
 }
