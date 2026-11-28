@@ -12,7 +12,9 @@ compile_commands.json
 firmware.bin
 
 /lib/
-/test/
+/test/*
+!/test/test_general_review/
+!/test/test_general_review/**
 
 .vscode/
 __pycache__/
