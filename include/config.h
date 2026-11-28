@@ -84,8 +84,8 @@ constexpr float scaleEncoderTurn(float degrees) {
 }
 constexpr int kNoEncoderMinPwm = 55;
 constexpr int kNoEncoderMaxPwm = 100;
-constexpr uint32_t kTurnTimeoutMs = 5000;
-constexpr uint32_t kHalfTurnTimeoutMs = 10000;
+constexpr uint32_t kTurnTimeoutMs = 6000;
+constexpr uint32_t kHalfTurnTimeoutMs = 12000;
 constexpr float kHalfTurnMinDegrees = 175.0f;
 constexpr float kTurnSpeedGain = 0.24f;
 constexpr float kMinTurnSpeedCmS = 2.5f;
@@ -97,6 +97,8 @@ constexpr float kStartOnSlopeAngleDegrees = 15.0f;
 constexpr float kCheckpointAngleToleranceDegrees = 10.0f;
 constexpr float kMinSpeedCmS = 5.0f;
 constexpr float kDecelGain = 3.0f;  // Speed = gain * remaining cm, slows near the goal
+constexpr uint32_t kTileAdvanceTimeoutMs = 8000;
+constexpr uint32_t kDistanceMoveMarginMs = 2000;
 }
 
 namespace MazeConfig {
@@ -120,7 +122,8 @@ constexpr float kLateralClearanceCm = 6.0f;
 constexpr float kRampWallDistanceCm = 15.0f;
 constexpr float kRampFrontDifferenceCm = 2.0f;
 constexpr uint32_t kFloorColorSampleMs = 50;
-constexpr uint32_t kBlackTileRetreatTimeoutMs = 3000;
+constexpr uint32_t kBlackTileRetreatTimeoutMs = 4000;
+constexpr float kBlackTileReturnToleranceCm = 1.0f;
 constexpr uint32_t kBlueTileWaitMs = 5500;
 }
 

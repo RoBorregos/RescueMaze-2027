@@ -216,24 +216,38 @@ void motors::printSpeeds() {
 }
 
 // Distance and tile movement
-void motors::moveDistance(uint8_t targetDistance, bool ahead) {
-  ahead ? setahead() : setback();
+bool motors::moveDistance(uint8_t targetDistanceCm, bool forward) {
+  forward ? setahead() : setback();
   resetTics();
-  while (checkEncoderHealth() && getCurrentDistanceCm() < targetDistance) {
-    if (buttonPressed)
+  const uint32_t startedMs = millis();
+  const uint32_t timeoutMs = Motion::kDistanceMoveMarginMs +
+      static_cast<uint32_t>(targetDistanceCm * 1000.0f / Motion::kMinSpeedCmS);
+  bool reachedTarget = false;
+  bool timedOut = false;
+  while (!buttonPressed && checkEncoderHealth()) {
+    if (getCurrentDistanceCm() >= targetDistanceCm) {
+      reachedTarget = true;
       break;
-    pidEncoders((kMinSpeedForward + kMaxSpeedForward) / 2, ahead);
+    }
+    if (millis() - startedMs >= timeoutMs) {
+      timedOut = true;
+      break;
+    }
+    pidEncoders((kMinSpeedForward + kMaxSpeedForward) / 2, forward);
   }
   stop();
+  if (timedOut) Serial.println("Distance move timed out.");
+  return reachedTarget;
 }
 
 void motors::back() { setback(); }
 
-void motors::ahead() {
+AdvanceResult motors::ahead() {
+  blackTile = false;
   blueTile = false;
   checkpoint = false;
   // Double check before starting the tile.
-  if (buttonPressed || !passObstacle() || !passObstacle()) return;
+  if (buttonPressed || !passObstacle() || !passObstacle()) return {};
   nearWall();
   resetTics();
 
@@ -277,13 +291,22 @@ void motors::ahead() {
   float lastWallEncoderCm = 0.0f;
   TileAdvance advance(reference, wallTargetCm, encoderTargetCm);
   FrontWallCandidate candidate;
-  uint32_t lastFrontProbeMs = millis();
+  const uint32_t advanceStartedMs = millis();
+  uint32_t lastFrontProbeMs = advanceStartedMs;
   float remaining = advance.remainingCm(getCurrentDistanceCm(), true, wallCm);
+  AdvanceResult result;
   while (!advance.done(remaining) && checkEncoderHealth()) {
+    if (millis() - advanceStartedMs >= Motion::kTileAdvanceTimeoutMs) {
+      result.status = AdvanceStatus::kTimedOut;
+      break;
+    }
     setahead();
-    checkTileColor();
+    result.blackTileRetreat = checkTileColor();
     if (blackTile || buttonPressed || isRamp()) break;
-    if (slope && getCurrentDistanceCm() >= encoderTargetCm) break;
+    if (slope && getCurrentDistanceCm() >= encoderTargetCm) {
+      result.status = AdvanceStatus::kCompleted;
+      break;
+    }
 
     pidEncoders(advancePidTarget(remaining, rampCaution), true);
 
@@ -340,9 +363,18 @@ void motors::ahead() {
   }
   slope = false;
   stop();
+  if (result.status == AdvanceStatus::kTimedOut) {
+    resetTics();
+    Serial.println("Tile advance timed out.");
+    return result;
+  }
+  if (advance.done(remaining) && !buttonPressed && encoderHealth_.hasFeedback())
+    result.status = AdvanceStatus::kCompleted;
   if (!rampRealignmentPending_ && !blackTile && !buttonPressed && encoderHealth_.hasFeedback())
-    checkTileColor(true);
+    result.blackTileRetreat = checkTileColor(true);
+  if (blackTile) result.status = AdvanceStatus::kBlackTile;
   resetTics();
+  return result;
 }
 
 float motors::findNearest(float number, const float numbers[], uint8_t size,
@@ -389,13 +421,12 @@ bool motors::passObstacle() {
     return true;
   const bool leftBlocked = left == WallReading::kWall;
 
-  moveDistance(Motion::kObstacleRetreatCm, false);
+  if (!moveDistance(Motion::kObstacleRetreatCm, false)) return false;
   limitColition = true;
   const float sideHeading = originalHeading +
       (leftBlocked ? Motion::kObstacleTurnDegrees : -Motion::kObstacleTurnDegrees);
-  const bool turnedAside = rotate(sideHeading);
-  if (turnedAside) moveDistance(Motion::kObstaclePassCm, true);
-  const bool restored = turnedAside && rotate(originalHeading);
+  const bool restored = rotate(sideHeading) &&
+      moveDistance(Motion::kObstaclePassCm, true) && rotate(originalHeading);
   limitColition = false;
   targetAngle = originalHeading;
   return restored;
@@ -653,7 +684,13 @@ void motors::ramp() {
   }
 
   if (exitDistanceCm != 0) {
-    moveDistance(exitDistanceCm, true);
+    if (!moveDistance(exitDistanceCm, true)) {
+      rampState = rampID::kNone;
+      limitColition = false;
+      rampRealignmentPending_ = true;
+      resetTics();
+      return;
+    }
     const float exitHeading = targetAngle;
     bool aligned = rotate(exitHeading);
     if (!aligned && !buttonPressed && encoderHealth_.hasFeedback()) {
@@ -675,31 +712,42 @@ void motors::ramp() {
 }
 
 // Floor events and checkpoint alignment
-void motors::checkTileColor(bool atEnd) {
-  if (!MazeConfig::kUseFloorColor || !tcs_.isReady() || buttonPressed) return;
+BlackTileRetreatResult motors::checkTileColor(bool atEnd) {
+  if (!MazeConfig::kUseFloorColor || !tcs_.isReady() || buttonPressed) return {};
   const uint32_t now = millis();
-  if (!atEnd && now - lastFloorColorSampleMs_ < MazeConfig::kFloorColorSampleMs) return;
+  if (!atEnd && now - lastFloorColorSampleMs_ < MazeConfig::kFloorColorSampleMs) return {};
   lastFloorColorSampleMs_ = now;
   const FloorTile tile = tcs_.readTile();
   if (tile == FloorTile::kBlack) {
     stop();
-    const long returnTics = getAverageTicks();
     blackTile = true;
     if (Debug::kDebugFloorColor) Serial.println("Black tile detected.");
+    BlackTileRetreatResult retreat;
+    retreat.status = BlackTileRetreatStatus::kIncomplete;
+    retreat.advancedCm = getCurrentDistanceCm();
+    const float minimumReturnCm = retreat.advancedCm - MazeConfig::kBlackTileReturnToleranceCm;
     resetTics();
-    const uint32_t retreatStart = millis();
-    while (getAverageTicks() < returnTics && !buttonPressed &&
-           checkEncoderHealth() && millis() - retreatStart < MazeConfig::kBlackTileRetreatTimeoutMs) {
+    const uint32_t retreatStartedMs = millis();
+    while (retreat.advancedCm > 0.0f &&
+           (retreat.retreatedCm == 0.0f || retreat.retreatedCm < minimumReturnCm) &&
+           !buttonPressed &&
+           millis() - retreatStartedMs < MazeConfig::kBlackTileRetreatTimeoutMs &&
+           checkEncoderHealth() && encoderHealth_.hasFeedbackOnBothSides()) {
       setback();
-      const float remainingCm = (returnTics - getAverageTicks()) * Geometry::kCmPerRisingTick;
+      const float remainingCm = retreat.advancedCm - retreat.retreatedCm;
       pidEncoders(advancePidTarget(remainingCm, false), false);
+      retreat.retreatedCm = getCurrentDistanceCm();
     }
     stop();
-    if (!buttonPressed && getAverageTicks() < returnTics) {
-      Serial.println("Stopped: black tile retreat incomplete.");
-      while (true) delay(50);
+    retreat.retreatedCm = getCurrentDistanceCm();
+    if (!buttonPressed && encoderHealth_.hasFeedbackOnBothSides() &&
+        retreat.retreatedCm > 0.0f && retreat.retreatedCm >= minimumReturnCm) {
+      retreat.status = BlackTileRetreatStatus::kReturned;
+    } else {
+      Serial.println("Black tile retreat incomplete.");
     }
     resetTics();
+    return retreat;
   } else if (tile == FloorTile::kBlue && atEnd) {
     if (Debug::kDebugFloorColor) Serial.println("Blue tile detected.");
     blueTile = true;
@@ -708,6 +756,7 @@ void motors::checkTileColor(bool atEnd) {
     checkpoint = true;
     if (Debug::kDebugFloorColor) Serial.println("Checkpoint tile detected.");
   }
+  return {};
 }
 
 void motors::alignAtCheckpoint() {
@@ -726,11 +775,9 @@ void motors::alignAtCheckpoint() {
         return;
     }
     if (errorDegrees < -toleranceDegrees) {
-        ahead();
-        if (left()) ahead();
+        if (ahead().status == AdvanceStatus::kCompleted && left()) ahead();
     } else if (errorDegrees > toleranceDegrees) {
-        ahead();
-        if (right()) ahead();
+        if (ahead().status == AdvanceStatus::kCompleted && right()) ahead();
     }
 }
 

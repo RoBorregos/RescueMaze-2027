@@ -24,6 +24,22 @@ constexpr uint8_t kNone = 0;
 
 enum class TurnFeedback { kAutomatic, kBnoOnly, kEncodersOnly };
 
+enum class BlackTileRetreatStatus { kNotDetected, kReturned, kIncomplete };
+
+struct BlackTileRetreatResult {
+  BlackTileRetreatStatus status = BlackTileRetreatStatus::kNotDetected;
+  // Distances are encoder estimates. The status describes only the black-tile event.
+  float advancedCm = 0.0f;
+  float retreatedCm = 0.0f;
+};
+
+enum class AdvanceStatus { kInterrupted, kCompleted, kBlackTile, kTimedOut };
+
+struct AdvanceResult {
+  AdvanceStatus status = AdvanceStatus::kInterrupted;
+  BlackTileRetreatResult blackTileRetreat;
+};
+
 class motors {
 private:
   float targetAngle = 0;
@@ -101,18 +117,18 @@ public:
   void setrightTraslation();
   void stop();
   // movements
-  void ahead();
+  AdvanceResult ahead();
   void back();
   bool left();
   bool right();
   bool rotate(float headingDegrees, TurnFeedback feedback = TurnFeedback::kAutomatic);
   bool rotateByEncoders(float degrees);
-  void moveDistance(uint8_t targetDistance, bool);
+  bool moveDistance(uint8_t targetDistanceCm, bool forward);
   // setups
   // Reset the chassis heading and the sensor reference together.
   void resetOrientation();
   // sensors
-  void checkTileColor(bool atEnd = false);
+  BlackTileRetreatResult checkTileColor(bool atEnd = false);
   float nearWall();
   bool passObstacle();
   WallReading readWall(uint8_t direction);
