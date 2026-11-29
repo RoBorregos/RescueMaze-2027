@@ -98,6 +98,7 @@ constexpr float kCheckpointAngleToleranceDegrees = 10.0f;
 constexpr float kMinSpeedCmS = 5.0f;
 constexpr float kDecelGain = 3.0f;  // Speed = gain * remaining cm, slows near the goal
 constexpr uint32_t kTileAdvanceTimeoutMs = 8000;
+constexpr uint32_t kRampTimeoutMs = 12000;
 constexpr uint32_t kDistanceMoveMarginMs = 2000;
 }
 

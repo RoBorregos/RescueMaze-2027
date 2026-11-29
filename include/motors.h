@@ -1,6 +1,7 @@
 #pragma once
 #include "BNO.h"
 #include "EncoderHealth.h"
+#include "TileAdvance.h"
 #include "PID.h"
 #include "config.h"
 #include "TCS.h"
@@ -32,8 +33,6 @@ struct BlackTileRetreatResult {
   float advancedCm = 0.0f;
   float retreatedCm = 0.0f;
 };
-
-enum class AdvanceStatus { kInterrupted, kCompleted, kBlackTile, kTimedOut };
 
 struct AdvanceResult {
   AdvanceStatus status = AdvanceStatus::kInterrupted;
@@ -86,6 +85,12 @@ private:
   // movement
   bool limitColition = false;
   bool rampRealignmentPending_ = false;
+  class MotionDeadline;
+  enum class RampResult { kHandled, kInterrupted, kTimedOut };
+  bool detectRamp();
+  RampResult ramp(const MotionDeadline &deadline);
+  bool moveDistance(uint8_t targetDistanceCm, bool forward, const MotionDeadline *deadline);
+  bool rotate(float headingDegrees, TurnFeedback feedback, const MotionDeadline *deadline);
 
 public:
   BNO bno;
@@ -145,8 +150,6 @@ public:
   }
   // ramp
   bool rampInFront();
-  bool isRamp();
-  void ramp();
   bool isRampRealignmentPending() const { return rampRealignmentPending_; }
   // Timing and diagnostics
   void wait(unsigned long);

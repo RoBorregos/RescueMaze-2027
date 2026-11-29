@@ -1,7 +1,24 @@
 #include "motors.h"
-#include "TileAdvance.h"
 #include "display.h"
 #include "Pins_ID.h"
+
+class motors::MotionDeadline {
+public:
+  constexpr MotionDeadline(uint32_t startedMs, uint32_t timeoutMs)
+      : startedMs_(startedMs), timeoutMs_(timeoutMs) {}
+
+  constexpr bool expired(uint32_t nowMs) const {
+    return nowMs - startedMs_ >= timeoutMs_;
+  }
+
+  constexpr uint32_t remainingMs(uint32_t nowMs) const {
+    return expired(nowMs) ? 0 : timeoutMs_ - (nowMs - startedMs_);
+  }
+
+private:
+  uint32_t startedMs_;
+  uint32_t timeoutMs_;
+};
 
 namespace {
 float advancePidTarget(float remainingCm, bool rampCaution) {
@@ -217,6 +234,15 @@ void motors::printSpeeds() {
 
 // Distance and tile movement
 bool motors::moveDistance(uint8_t targetDistanceCm, bool forward) {
+  return moveDistance(targetDistanceCm, forward, nullptr);
+}
+
+bool motors::moveDistance(uint8_t targetDistanceCm, bool forward,
+                          const MotionDeadline *deadline) {
+  if (deadline && deadline->expired(millis())) {
+    stop();
+    return false;
+  }
   forward ? setahead() : setback();
   resetTics();
   const uint32_t startedMs = millis();
@@ -224,7 +250,8 @@ bool motors::moveDistance(uint8_t targetDistanceCm, bool forward) {
       static_cast<uint32_t>(targetDistanceCm * 1000.0f / Motion::kMinSpeedCmS);
   bool reachedTarget = false;
   bool timedOut = false;
-  while (!buttonPressed && checkEncoderHealth()) {
+  while (!buttonPressed && (!deadline || !deadline->expired(millis())) &&
+         checkEncoderHealth()) {
     if (getCurrentDistanceCm() >= targetDistanceCm) {
       reachedTarget = true;
       break;
@@ -292,17 +319,33 @@ AdvanceResult motors::ahead() {
   TileAdvance advance(reference, wallTargetCm, encoderTargetCm);
   FrontWallCandidate candidate;
   const uint32_t advanceStartedMs = millis();
+  const MotionDeadline deadline(advanceStartedMs, Motion::kTileAdvanceTimeoutMs);
   uint32_t lastFrontProbeMs = advanceStartedMs;
-  float remaining = advance.remainingCm(getCurrentDistanceCm(), true, wallCm);
+  const float initialDistanceCm = getCurrentDistanceCm();
+  float remaining = advance.remainingCm(initialDistanceCm, true, wallCm);
   AdvanceResult result;
+  if (advance.done(remaining)) {
+    stop();
+    resetTics();
+    result.status = AdvanceStatus::kNoAdvance;
+    return result;
+  }
+  bool rampInterrupted = false;
   while (!advance.done(remaining) && checkEncoderHealth()) {
-    if (millis() - advanceStartedMs >= Motion::kTileAdvanceTimeoutMs) {
+    if (deadline.expired(millis())) {
       result.status = AdvanceStatus::kTimedOut;
       break;
     }
     setahead();
     result.blackTileRetreat = checkTileColor();
-    if (blackTile || buttonPressed || isRamp()) break;
+    if (blackTile || buttonPressed) break;
+    if (detectRamp()) {
+      const MotionDeadline rampDeadline(millis(), Motion::kRampTimeoutMs);
+      const RampResult rampResult = ramp(rampDeadline);
+      if (rampResult == RampResult::kTimedOut) result.status = AdvanceStatus::kTimedOut;
+      rampInterrupted = rampResult != RampResult::kHandled;
+      break;
+    }
     if (slope && getCurrentDistanceCm() >= encoderTargetCm) {
       result.status = AdvanceStatus::kCompleted;
       break;
@@ -368,9 +411,12 @@ AdvanceResult motors::ahead() {
     Serial.println("Tile advance timed out.");
     return result;
   }
-  if (advance.done(remaining) && !buttonPressed && encoderHealth_.hasFeedback())
-    result.status = AdvanceStatus::kCompleted;
-  if (!rampRealignmentPending_ && !blackTile && !buttonPressed && encoderHealth_.hasFeedback())
+  if (result.status == AdvanceStatus::kInterrupted && !rampInterrupted &&
+      !buttonPressed && encoderHealth_.hasFeedback()) {
+    result.status = advance.completionStatus(remaining, getCurrentDistanceCm());
+  }
+  if (result.status != AdvanceStatus::kNoAdvance && !rampInterrupted &&
+      !rampRealignmentPending_ && !blackTile && !buttonPressed && encoderHealth_.hasFeedback())
     result.blackTileRetreat = checkTileColor(true);
   if (blackTile) result.status = AdvanceStatus::kBlackTile;
   resetTics();
@@ -502,6 +548,10 @@ bool motors::rotateByEncoders(float degrees) {
 }
 
 bool motors::rotate(float headingDegrees, TurnFeedback feedback) {
+  return rotate(headingDegrees, feedback, nullptr);
+}
+
+bool motors::rotate(float headingDegrees, TurnFeedback feedback, const MotionDeadline *deadline) {
   const float previousTarget = targetAngle;
   targetAngle = fmodf(headingDegrees, 360.0f);
   if (targetAngle < 0.0f) targetAngle += 360.0f;
@@ -518,7 +568,7 @@ bool motors::rotate(float headingDegrees, TurnFeedback feedback) {
   int turnDirection = 0;
   uint32_t timeoutMs = Motion::kTurnTimeoutMs;
   while (!buttonPressed && millis() - startedMs < timeoutMs &&
-         checkEncoderHealth()) {
+         (!deadline || !deadline->expired(millis())) && checkEncoderHealth()) {
     uint32_t reportMs;
     const bool hasHeading = !usingEncoders && bno.tryReadHeading(estimatedHeading_, &reportMs);
     if (hasHeading) {
@@ -598,34 +648,27 @@ bool motors::rampInFront() {
          (static_cast<int>(leftMm) - rightMm) / 10.0f >= MazeConfig::kRampFrontDifferenceCm;
 }
 
-bool motors::isRamp() {
-  float currentOrientationY = bno.getOrientationY();
-  if (abs(currentOrientationY) > Motion::kSlopeAngleDegrees)
-    slope = true;
-  if (currentOrientationY >= kMinRampOrientation ||
-      currentOrientationY <= -kMinRampOrientation) {
-
-    if (currentOrientationY <= -kMinRampOrientation) {
-      ramp();
-      return true;
-    } else if (currentOrientationY > kMinRampOrientation) {
-      ramp();
-      return true;
-    }
-  }
-  return false;
+bool motors::detectRamp() {
+  const float pitchDegrees = bno.getOrientationY();
+  if (fabsf(pitchDegrees) > Motion::kSlopeAngleDegrees) slope = true;
+  return fabsf(pitchDegrees) >= kMinRampOrientation;
 }
 
-void motors::ramp() {
+motors::RampResult motors::ramp(const MotionDeadline &deadline) {
+  const auto abortRamp = [this, &deadline]() {
+    stop();
+    resetTics();
+    rampState = rampID::kNone;
+    limitColition = false;
+    rampRealignmentPending_ = true;
+    return deadline.expired(millis()) ? RampResult::kTimedOut : RampResult::kInterrupted;
+  };
+  if (deadline.expired(millis())) return abortRamp();
   resetTics();
   setahead();
-  while (bno.getOrientationY() > Motion::kSlopeAngleDegrees && checkEncoderHealth()) {
-    if (buttonPressed == true)
-      break;
-    if (limitColition == true) {
-      stop();
-      break;
-    }
+  while (!deadline.expired(millis()) &&
+         bno.getOrientationY() > Motion::kSlopeAngleDegrees && checkEncoderHealth()) {
+    if (deadline.expired(millis()) || buttonPressed || limitColition) return abortRamp();
     float error;
     vlx[vlxID::rightFront].getDistance();
     vlx[vlxID::leftFront].getDistance();
@@ -646,11 +689,9 @@ void motors::ramp() {
     rampState = rampID::kUp;
     if (Debug::kDebugMotion && enteringRampUp) Display::print("Ramp up");
   }
-  while (bno.getOrientationY() < -Motion::kSlopeAngleDegrees && checkEncoderHealth()) {
-    if (buttonPressed == true)
-      break;
-    if (limitColition == true)
-      break;
+  while (!deadline.expired(millis()) &&
+         bno.getOrientationY() < -Motion::kSlopeAngleDegrees && checkEncoderHealth()) {
+    if (deadline.expired(millis()) || buttonPressed || limitColition) return abortRamp();
     float error;
     vlx[vlxID::rightFront].getDistance();
     vlx[vlxID::leftFront].getDistance();
@@ -667,13 +708,11 @@ void motors::ramp() {
     } else {
       pidEncoders(kSpeedRampDown, true);
     }
-    rampState = 2;
+    rampState = rampID::kDown;
   }
-  if (!isfinite(bno.getOrientationY()) || !encoderHealth_.hasFeedback()) {
-    rampState = rampID::kNone;
-    limitColition = false;
-    stop();
-    return;
+  if (deadline.expired(millis()) || buttonPressed || limitColition ||
+      !isfinite(bno.getOrientationY()) || !encoderHealth_.hasFeedback()) {
+    return abortRamp();
   }
   const double traveledTicks = getAverageTicks();
   uint8_t exitDistanceCm = 0;
@@ -684,31 +723,32 @@ void motors::ramp() {
   }
 
   if (exitDistanceCm != 0) {
-    if (!moveDistance(exitDistanceCm, true)) {
-      rampState = rampID::kNone;
-      limitColition = false;
-      rampRealignmentPending_ = true;
-      resetTics();
-      return;
-    }
+    if (!moveDistance(exitDistanceCm, true, &deadline)) return abortRamp();
     const float exitHeading = targetAngle;
-    bool aligned = rotate(exitHeading);
-    if (!aligned && !buttonPressed && encoderHealth_.hasFeedback()) {
+    bool aligned = rotate(exitHeading, TurnFeedback::kAutomatic, &deadline);
+    if (!aligned && !buttonPressed && !deadline.expired(millis()) && encoderHealth_.hasFeedback()) {
       if (Debug::kDebugMotion) Serial.println("Retrying ramp exit alignment.");
-      wait(100);
-      if (!buttonPressed) aligned = rotate(exitHeading);
+      const uint32_t remainingMs = deadline.remainingMs(millis());
+      wait(remainingMs < 100 ? remainingMs : 100);
+      if (!buttonPressed && !deadline.expired(millis()))
+        aligned = rotate(exitHeading, TurnFeedback::kAutomatic, &deadline);
     }
-    rampRealignmentPending_ = !aligned;
-    if (rampRealignmentPending_) {
+    if (!aligned) {
       Serial.println("Ramp exit alignment incomplete.");
+      return abortRamp();
     }
   }
 
-  if (exitDistanceCm == 0 || rampRealignmentPending_) rampState = rampID::kNone;
+  if (deadline.expired(millis())) return abortRamp();
+  if (exitDistanceCm == 0) rampState = rampID::kNone;
   limitColition = false;
   resetTics();
   stop();
-  if (!rampRealignmentPending_) wait(100);
+  if (!rampRealignmentPending_) {
+    const uint32_t remainingMs = deadline.remainingMs(millis());
+    wait(remainingMs < 100 ? remainingMs : 100);
+  }
+  return RampResult::kHandled;
 }
 
 // Floor events and checkpoint alignment

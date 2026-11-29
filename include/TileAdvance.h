@@ -2,6 +2,8 @@
 
 #include "config.h"
 
+enum class AdvanceStatus { kInterrupted, kCompleted, kBlackTile, kTimedOut, kNoAdvance };
+
 class TileAdvance {
 public:
   enum class Reference { kEncoder, kFront, kBack };
@@ -43,6 +45,11 @@ public:
   bool done(float remaining) const {
     if (reference_ == Reference::kEncoder) return remaining <= 0.0f;
     return remaining <= MazeConfig::kCenterToleranceMm / 10.0f;
+  }
+
+  AdvanceStatus completionStatus(float remainingCm, float traveledCm) const {
+    if (!done(remainingCm)) return AdvanceStatus::kInterrupted;
+    return traveledCm > 0.0f ? AdvanceStatus::kCompleted : AdvanceStatus::kNoAdvance;
   }
 
 private:
