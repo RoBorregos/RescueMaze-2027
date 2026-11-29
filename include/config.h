@@ -84,6 +84,8 @@ constexpr float scaleEncoderTurn(float degrees) {
 }
 constexpr int kNoEncoderMinPwm = 55;
 constexpr int kNoEncoderMaxPwm = 100;
+constexpr float kSingleSideSpeedCmS = 10.0f;
+constexpr float kSingleSideMaxHeadingErrorDegrees = 15.0f;
 constexpr uint32_t kTurnTimeoutMs = 6000;
 constexpr uint32_t kHalfTurnTimeoutMs = 12000;
 constexpr float kHalfTurnMinDegrees = 175.0f;

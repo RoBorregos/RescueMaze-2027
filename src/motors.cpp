@@ -102,7 +102,10 @@ void motors::PID_Wheel(float targetSpeed, int i) {
   }
   float error = myPID[i].calculate_PID(speed_setpoint, speedTics);
   int speed = reference_pwm + error;
-  speed = constrain(speed, 0, static_cast<int>(Control::kPwmMax));
+  const int maxPwm = encoderHealth_.hasFeedbackOnBothSides()
+                         ? static_cast<int>(Control::kPwmMax)
+                         : Motion::kNoEncoderMaxPwm;
+  speed = constrain(speed, 0, maxPwm);
   motor[i].setSpeed(speed);
   if (encoderHealth_.failed(partner)) motor[partner].setSpeed(speed);
 }
@@ -114,22 +117,44 @@ void motors::PID_AllWheels(float targetSpeed) {
   }
 }
 
-void motors::pidEncoders(float speedReference, bool ahead) {
+bool motors::pidEncoders(float speedReference, bool forward) {
+  if (!checkEncoderHealth()) return false;
+  const bool singleSide = !encoderHealth_.hasFeedbackOnBothSides();
   const bool headingValid = bno.tryReadHeading(estimatedHeading_);
   static PID pidBno(Control::kHeadingKp, Control::kHeadingKi, Control::kHeadingKd,
                     Control::kHeadingPidPeriodMs);
-  if (rampState != 0)
-    changeAngle = 0;
-  const float headingError = remainderf(targetAngle + changeAngle - estimatedHeading_, 360.0f);
-  float AngleError = headingValid ? pidBno.calculate_PID(headingError, 0.0f) : 0.0f;
-  AngleError = constrain(AngleError, -Control::kHeadingCorrectionMax, Control::kHeadingCorrectionMax);
-  if (Debug::kDebugPid) Serial.println(AngleError);
-  if (!ahead)
-    AngleError = -AngleError;
-  PID_Wheel(speedReference + AngleError, MotorID::kFrontLeft);
-  PID_Wheel(speedReference + AngleError, MotorID::kBackLeft);
-  PID_Wheel(speedReference - AngleError, MotorID::kFrontRight);
-  PID_Wheel(speedReference - AngleError, MotorID::kBackRight);
+  if (rampState != 0) changeAngle = 0;
+  const float headingOffset = singleSide ? 0.0f : changeAngle;
+  const float headingError = remainderf(targetAngle + headingOffset - estimatedHeading_, 360.0f);
+  float correctionLimit = Control::kHeadingCorrectionMax;
+  constexpr float singleSideSpeed = Control::toWheelPidTicks(Motion::kSingleSideSpeedCmS);
+  if (singleSide) {
+    if (!headingValid || !isfinite(headingError) ||
+        fabsf(headingError) > Motion::kSingleSideMaxHeadingErrorDegrees) {
+      stop();
+      return false;
+    }
+    speedReference = constrain(speedReference, 0.0f, singleSideSpeed);
+    correctionLimit = speedReference * 0.5f;
+  }
+  float correction = headingValid ? pidBno.calculate_PID(headingError, 0.0f) : 0.0f;
+  correction = constrain(correction, -correctionLimit, correctionLimit);
+  if (Debug::kDebugPid) Serial.println(correction);
+  if (!forward) correction = -correction;
+  float leftSpeed = speedReference + correction;
+  float rightSpeed = speedReference - correction;
+  if (singleSide) {
+    const float faster = leftSpeed > rightSpeed ? leftSpeed : rightSpeed;
+    if (faster > singleSideSpeed) {
+      leftSpeed *= singleSideSpeed / faster;
+      rightSpeed *= singleSideSpeed / faster;
+    }
+  }
+  PID_Wheel(leftSpeed, MotorID::kFrontLeft);
+  PID_Wheel(leftSpeed, MotorID::kBackLeft);
+  PID_Wheel(rightSpeed, MotorID::kFrontRight);
+  PID_Wheel(rightSpeed, MotorID::kBackRight);
+  return encoderHealth_.hasFeedback();
 }
 
 void motors::setSpeed(uint16_t speed) {
@@ -260,7 +285,7 @@ bool motors::moveDistance(uint8_t targetDistanceCm, bool forward,
       timedOut = true;
       break;
     }
-    pidEncoders((kMinSpeedForward + kMaxSpeedForward) / 2, forward);
+    if (!pidEncoders((kMinSpeedForward + kMaxSpeedForward) / 2, forward)) break;
   }
   stop();
   if (timedOut) Serial.println("Distance move timed out.");
@@ -330,11 +355,21 @@ AdvanceResult motors::ahead() {
     result.status = AdvanceStatus::kNoAdvance;
     return result;
   }
-  bool rampInterrupted = false;
+  bool motionInterrupted = false;
+  bool singleSide = false;
+  Reference corroboratingWall = Reference::kEncoder;
+  uint32_t lastCheckSampleMs = 0;
+  uint8_t wallMismatches = 0;
   while (!advance.done(remaining) && checkEncoderHealth()) {
     if (deadline.expired(millis())) {
       result.status = AdvanceStatus::kTimedOut;
       break;
+    }
+    if (!singleSide && !encoderHealth_.hasFeedbackOnBothSides()) {
+      singleSide = true;
+      corroboratingWall = advance.reference();
+      candidate.reset();
+      advance.useEncoderReference();
     }
     setahead();
     result.blackTileRetreat = checkTileColor();
@@ -343,15 +378,75 @@ AdvanceResult motors::ahead() {
       const MotionDeadline rampDeadline(millis(), Motion::kRampTimeoutMs);
       const RampResult rampResult = ramp(rampDeadline);
       if (rampResult == RampResult::kTimedOut) result.status = AdvanceStatus::kTimedOut;
-      rampInterrupted = rampResult != RampResult::kHandled;
+      motionInterrupted = rampResult != RampResult::kHandled;
       break;
     }
-    if (slope && getCurrentDistanceCm() >= encoderTargetCm) {
+    if (!singleSide && slope && getCurrentDistanceCm() >= encoderTargetCm) {
       result.status = AdvanceStatus::kCompleted;
       break;
     }
 
-    pidEncoders(advancePidTarget(remaining, rampCaution), true);
+    if (singleSide) {
+      const float encoderCm = getCurrentDistanceCm();
+      remaining = advance.remainingCm(encoderCm, true, wallCm);
+      uint16_t leftMm = 0, rightMm = 0;
+      uint32_t leftMs = 0, rightMs = 0;
+      const bool haveLeft = vlx[vlxID::frontLeft].readValidMillimeters(leftMm, &leftMs);
+      const bool haveRight = vlx[vlxID::frontRight].readValidMillimeters(rightMm, &rightMs);
+      if ((haveLeft && leftMm <= MazeConfig::kFrontStopMm) ||
+          (haveRight && rightMm <= MazeConfig::kFrontStopMm)) {
+        motionInterrupted = true;
+        break;
+      }
+      if (corroboratingWall != Reference::kEncoder) {
+        float sampleCm = 0.0f;
+        uint32_t sampleMs = 0;
+        if (readReference(wallSlot, maxFrontMm, sampleCm, &sampleMs) &&
+            sampleMs != lastCheckSampleMs) {
+          lastCheckSampleMs = sampleMs;
+          const float encoderTravelCm = encoderCm - lastWallEncoderCm;
+          const float wallTravelCm = corroboratingWall == Reference::kFront
+                                         ? wallCm - sampleCm : sampleCm - wallCm;
+          if (fabsf(wallTravelCm - encoderTravelCm) > MazeConfig::kWallReferenceJumpMm / 10.0f)
+            ++wallMismatches;
+          else
+            wallMismatches = 0;
+        }
+      } else {
+        const bool leftUsable = haveLeft && leftMm < maxFrontMm;
+        const bool rightUsable = haveRight && rightMm < maxFrontMm;
+        if (leftUsable || rightUsable) {
+          const bool useLeft = leftUsable && (!rightUsable || leftMm >= rightMm);
+          const uint8_t slot = useLeft ? vlxID::frontLeft : vlxID::frontRight;
+          const float sampleCm = (useLeft ? leftMm : rightMm) / 10.0f;
+          const uint32_t sampleMs = useLeft ? leftMs : rightMs;
+          if (candidate.observe(slot, sampleCm, encoderCm, sampleMs)) {
+            corroboratingWall = Reference::kFront;
+            wallSlot = slot;
+            wallCm = sampleCm;
+            lastWallEncoderCm = encoderCm;
+            lastCheckSampleMs = sampleMs;
+          }
+        } else {
+          candidate.reset();
+        }
+      }
+      if (wallMismatches >= 2 || advance.done(remaining)) {
+        motionInterrupted = wallMismatches != 0;
+        break;
+      }
+      if (!pidEncoders(advancePidTarget(remaining, rampCaution), true)) {
+        motionInterrupted = true;
+        break;
+      }
+      continue;
+    }
+
+    if (!pidEncoders(advancePidTarget(remaining, rampCaution), true)) {
+      motionInterrupted = true;
+      break;
+    }
+    if (!encoderHealth_.hasFeedbackOnBothSides()) continue;
 
     // Keep the same sensor while it still sees the original wall.
     // Encoder counts have been accumulating since the start of this tile.
@@ -411,11 +506,11 @@ AdvanceResult motors::ahead() {
     Serial.println("Tile advance timed out.");
     return result;
   }
-  if (result.status == AdvanceStatus::kInterrupted && !rampInterrupted &&
+  if (result.status == AdvanceStatus::kInterrupted && !motionInterrupted &&
       !buttonPressed && encoderHealth_.hasFeedback()) {
     result.status = advance.completionStatus(remaining, getCurrentDistanceCm());
   }
-  if (result.status != AdvanceStatus::kNoAdvance && !rampInterrupted &&
+  if (result.status != AdvanceStatus::kNoAdvance && !motionInterrupted &&
       !rampRealignmentPending_ && !blackTile && !buttonPressed && encoderHealth_.hasFeedback())
     result.blackTileRetreat = checkTileColor(true);
   if (blackTile) result.status = AdvanceStatus::kBlackTile;
@@ -672,7 +767,8 @@ motors::RampResult motors::ramp(const MotionDeadline &deadline) {
     float error;
     vlx[vlxID::rightFront].getDistance();
     vlx[vlxID::leftFront].getDistance();
-    if ((vlx[vlxID::rightFront].distance < MazeConfig::kRampWallDistanceCm &&
+    if (encoderHealth_.hasFeedbackOnBothSides() &&
+        (vlx[vlxID::rightFront].distance < MazeConfig::kRampWallDistanceCm &&
          vlx[vlxID::leftFront].distance < MazeConfig::kRampWallDistanceCm) &&
         (vlx[vlxID::rightFront].distance < MazeConfig::kLateralClearanceCm || vlx[vlxID::leftFront].distance < MazeConfig::kLateralClearanceCm)) {
       error = rampUpPID.calculate_PID(
@@ -683,7 +779,7 @@ motors::RampResult motors::ramp(const MotionDeadline &deadline) {
       PID_Wheel(kSpeedRampUp + error, MotorID::kFrontRight);
       PID_Wheel(kSpeedRampUp + error, MotorID::kBackRight);
     } else {
-      pidEncoders(kSpeedRampUp, true);
+      if (!pidEncoders(kSpeedRampUp, true)) return abortRamp();
     }
     const bool enteringRampUp = rampState != rampID::kUp;
     rampState = rampID::kUp;
@@ -695,7 +791,8 @@ motors::RampResult motors::ramp(const MotionDeadline &deadline) {
     float error;
     vlx[vlxID::rightFront].getDistance();
     vlx[vlxID::leftFront].getDistance();
-    if ((vlx[vlxID::rightFront].distance < MazeConfig::kRampWallDistanceCm &&
+    if (encoderHealth_.hasFeedbackOnBothSides() &&
+        (vlx[vlxID::rightFront].distance < MazeConfig::kRampWallDistanceCm &&
          vlx[vlxID::leftFront].distance < MazeConfig::kRampWallDistanceCm) &&
         (vlx[vlxID::rightFront].distance < MazeConfig::kLateralClearanceCm || vlx[vlxID::leftFront].distance < MazeConfig::kLateralClearanceCm)) {
       error = rampDownPID.calculate_PID(
@@ -706,7 +803,7 @@ motors::RampResult motors::ramp(const MotionDeadline &deadline) {
       PID_Wheel(kSpeedRampDown + error, MotorID::kFrontRight);
       PID_Wheel(kSpeedRampDown + error, MotorID::kBackRight);
     } else {
-      pidEncoders(kSpeedRampDown, true);
+      if (!pidEncoders(kSpeedRampDown, true)) return abortRamp();
     }
     rampState = rampID::kDown;
   }
@@ -775,7 +872,7 @@ BlackTileRetreatResult motors::checkTileColor(bool atEnd) {
            checkEncoderHealth() && encoderHealth_.hasFeedbackOnBothSides()) {
       setback();
       const float remainingCm = retreat.advancedCm - retreat.retreatedCm;
-      pidEncoders(advancePidTarget(remainingCm, false), false);
+      if (!pidEncoders(advancePidTarget(remainingCm, false), false)) break;
       retreat.retreatedCm = getCurrentDistanceCm();
     }
     stop();

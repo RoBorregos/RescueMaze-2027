@@ -111,7 +111,7 @@ public:
   void setupMotors();
   void PID_Wheel(float, int);
   void PID_AllWheels(float);
-  void pidEncoders(float, bool);
+  bool pidEncoders(float speedReference, bool forward);
   void setSpeed(uint16_t);
   // set movement
   void setahead();

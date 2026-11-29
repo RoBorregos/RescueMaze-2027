@@ -12,6 +12,7 @@ public:
       : reference_(reference), targetCm_(targetCm), encoderTargetCm_(encoderTargetCm) {}
 
   Reference reference() const { return reference_; }
+  void useEncoderReference() { reference_ = Reference::kEncoder; }
 
   bool canAdoptFront() const {
     return reference_ == Reference::kEncoder && !adoptedFront_;
