@@ -25,10 +25,10 @@ void Victims::attend(Type type, KitDispenser::Side side) {
 
     switch (type) {
     case Type::kHarmed:
-        KitDispenser::dispense(side, 2);
+        KitDispenser::dispense(side, KitConfig::kHarmedKits);
         break;
     case Type::kStable:
-        KitDispenser::dispense(side, 1);
+        KitDispenser::dispense(side, KitConfig::kStableKits);
         break;
     case Type::kUnharmed:
         break;

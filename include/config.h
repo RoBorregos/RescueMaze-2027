@@ -86,6 +86,16 @@ constexpr int kNoEncoderMinPwm = 55;
 constexpr int kNoEncoderMaxPwm = 100;
 constexpr float kSingleSideSpeedCmS = 10.0f;
 constexpr float kSingleSideMaxHeadingErrorDegrees = 15.0f;
+constexpr float kSingleSideCorrectionScale = 0.5f;
+constexpr float kRampCautionSpeedDivisor = 3.0f;
+constexpr float kSlopeAdvanceReductionDivisor = 6.0f;
+constexpr float kObstacleHeadingChangeDegrees = 2.0f;
+constexpr uint8_t kWallCorrectionMaxDegrees = 3;
+constexpr uint8_t kRampUpExitDistanceDivisor = 3;
+constexpr uint8_t kRampDownExitDistanceDivisor = 2;
+constexpr double kRampDownExitTileFraction = 0.8;
+constexpr uint32_t kRampAlignmentRetryDelayMs = 100;
+constexpr uint32_t kRampExitSettleMs = 100;
 constexpr uint32_t kTurnTimeoutMs = 6000;
 constexpr uint32_t kHalfTurnTimeoutMs = 12000;
 constexpr float kHalfTurnMinDegrees = 175.0f;
@@ -112,6 +122,8 @@ constexpr uint16_t kBackWallDistanceMm = 180;
 
 // Centering and usable wall reference distances, not wall classification.
 constexpr uint16_t kWallReferenceMaxMm = 650;
+constexpr uint16_t kWallReferenceMinMm = 10;
+constexpr uint16_t kObstacleDistanceMarginMm = 20;
 constexpr uint32_t kFrontWallProbeMs = 100;
 constexpr uint16_t kWallReferenceJumpMm = 80; // Allowed difference from encoder-predicted range.
 constexpr uint16_t kFrontStopMm = 35;
@@ -145,6 +157,8 @@ constexpr float kOutOfRangeCm = 819.0f;
 }
 
 namespace KitConfig {
+constexpr uint8_t kHarmedKits = 2;
+constexpr uint8_t kStableKits = 1;
 constexpr uint16_t kLeftCenterDegrees = 90;
 constexpr uint16_t kLeftFeedDegrees = 50;
 constexpr uint16_t kLeftReleaseDegrees = 10;

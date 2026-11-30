@@ -10,13 +10,22 @@ namespace {
 constexpr uint8_t kAddress = 0x29;
 constexpr uint8_t kCommand = 0x80;
 constexpr uint8_t kAutoIncrement = 0x20;
+constexpr uint8_t kRegEnable = 0x00;
+constexpr uint8_t kRegAtime = 0x01;
+constexpr uint8_t kRegControl = 0x0F;
+constexpr uint8_t kRegId = 0x12;
+constexpr uint8_t kRegStatus = 0x13;
+constexpr uint8_t kRegCdata = 0x14;
 constexpr int kColorTolerance = 20;
 constexpr uint32_t kMinimumDistanceSquared = 16 * 16;
 constexpr uint8_t kIntegration = 0xEB;
 constexpr uint16_t kSaturation = (256 - kIntegration) * 1024;
 constexpr uint32_t kProfileVersion = 0x54435301;
+constexpr FloorSample kBlackReference = {0, 32, 25, 18};
+constexpr FloorSample kBlueReference = {0, 62, 72, 82};
+constexpr FloorSample kCheckpointReference = {0, 1540, 1354, 1272};
 constexpr FloorSample kReferenceColors[FloorCalibration::kTileCount] = {
-    {0, 32, 25, 18}, {0, 62, 72, 82}, {0, 1540, 1354, 1272},
+    kBlackReference, kBlueReference, kCheckpointReference,
 };
 
 bool write(uint8_t reg, uint8_t value) {
@@ -53,10 +62,10 @@ uint32_t colorDistanceSquared(const FloorSample &first, const FloorSample &secon
 bool FloorColor::begin() {
     hasProfile = false;
     uint8_t id = 0;
-    if (!readRegisters(0x12, &id, 1) || (id != 0x44 && id != 0x4D)) return false;
-    if (!write(0x01, kIntegration) || !write(0x0F, 0x01) || !write(0x00, 0x01)) return false;
+    if (!readRegisters(kRegId, &id, 1) || (id != 0x44 && id != 0x4D)) return false;
+    if (!write(kRegAtime, kIntegration) || !write(kRegControl, 0x01) || !write(kRegEnable, 0x01)) return false;
     delay(3);
-    if (!write(0x00, 0x03)) return false;
+    if (!write(kRegEnable, 0x03)) return false;
     delay(55);
     hasProfile = CalibrationStorage::load(CalibrationStorage::kTcsAddress, kProfileVersion, calibration) &&
                  calibration.valid();
@@ -67,8 +76,8 @@ bool FloorColor::begin() {
 bool FloorColor::read(FloorSample &sample) {
     uint8_t data[8];
     uint8_t status = 0;
-    if (!readRegisters(0x13, &status, 1) || !(status & 1) ||
-        !readRegisters(kAutoIncrement | 0x14, data, sizeof(data))) return false;
+    if (!readRegisters(kRegStatus, &status, 1) || !(status & 1) ||
+        !readRegisters(kAutoIncrement | kRegCdata, data, sizeof(data))) return false;
     sample = {channel(data), channel(data + 2), channel(data + 4), channel(data + 6)};
     return true;
 }

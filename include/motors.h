@@ -52,7 +52,7 @@ private:
   // vlx
   static constexpr float maxVlxDistance = MazeConfig::kWallReferenceMaxMm / 10.0f;
   static constexpr uint8_t brakingDis = 5;
-  static constexpr uint16_t kObstacleDistanceMm = kTileLength * 10 + 20;
+  static constexpr uint16_t kObstacleDistanceMm = kTileLength * 10 + MazeConfig::kObstacleDistanceMarginMm;
   // wheels
   static constexpr float kTicsPerTile = kTileLength / Geometry::kCmPerRisingTick;
   // Speeds constants
@@ -67,7 +67,7 @@ private:
   static constexpr float kMinRampOrientation = MazeConfig::kRampAngleDegrees;
   // control Walls
   float changeAngle = 0;
-  static constexpr uint8_t maxChangeAngle = 3;
+  static constexpr uint8_t maxChangeAngle = Motion::kWallCorrectionMaxDegrees;
   // PID movement constants
   static constexpr float kP_mov = Control::kWheelKp;
   static constexpr float kI_mov = Control::kWheelKi;

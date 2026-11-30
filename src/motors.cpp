@@ -22,7 +22,7 @@ private:
 
 namespace {
 float advancePidTarget(float remainingCm, bool rampCaution) {
-  const float maxSpeed = rampCaution ? MazeConfig::kTravelSpeedCmS / 3.0f
+  const float maxSpeed = rampCaution ? MazeConfig::kTravelSpeedCmS / Motion::kRampCautionSpeedDivisor
                                      : MazeConfig::kTravelSpeedCmS;
   return Control::toWheelPidTicks(constrain(Motion::kDecelGain * remainingCm,
                                            Motion::kMinSpeedCmS, maxSpeed));
@@ -135,7 +135,7 @@ bool motors::pidEncoders(float speedReference, bool forward) {
       return false;
     }
     speedReference = constrain(speedReference, 0.0f, singleSideSpeed);
-    correctionLimit = speedReference * 0.5f;
+    correctionLimit = speedReference * Motion::kSingleSideCorrectionScale;
   }
   float correction = headingValid ? pidBno.calculate_PID(headingError, 0.0f) : 0.0f;
   correction = constrain(correction, -correctionLimit, correctionLimit);
@@ -306,7 +306,7 @@ AdvanceResult motors::ahead() {
   using Reference = TileAdvance::Reference;
   const auto readReference = [this](uint8_t slot, uint16_t maxMm, float &cm, uint32_t *sampleTimeMs = nullptr) {
     uint16_t mm = 0;
-    if (!vlx[slot].readValidMillimeters(mm, sampleTimeMs) || mm < 10 || mm >= maxMm) return false;
+    if (!vlx[slot].readValidMillimeters(mm, sampleTimeMs) || mm < MazeConfig::kWallReferenceMinMm || mm >= maxMm) return false;
     cm = mm / 10.0f;
     return true;
   };
@@ -316,8 +316,8 @@ AdvanceResult motors::ahead() {
   uint16_t frontLeftMm = 0, frontRightMm = 0;
   const bool frontLeftRead = vlx[vlxID::frontLeft].readValidMillimeters(frontLeftMm);
   const bool frontRightRead = vlx[vlxID::frontRight].readValidMillimeters(frontRightMm);
-  const bool frontLeftValid = frontLeftRead && frontLeftMm >= 10 && frontLeftMm < maxFrontMm;
-  const bool frontRightValid = frontRightRead && frontRightMm >= 10 && frontRightMm < maxFrontMm;
+  const bool frontLeftValid = frontLeftRead && frontLeftMm >= MazeConfig::kWallReferenceMinMm && frontLeftMm < maxFrontMm;
+  const bool frontRightValid = frontRightRead && frontRightMm >= MazeConfig::kWallReferenceMinMm && frontRightMm < maxFrontMm;
   const bool rampCaution = !frontLeftRead || !frontRightRead;
   float wallCm = 0.0f;
   Reference reference = Reference::kEncoder;
@@ -328,7 +328,7 @@ AdvanceResult motors::ahead() {
   const bool startsOnSlope = abs(bno.getOrientationY()) > Motion::kStartOnSlopeAngleDegrees;
   if (startsOnSlope) {
     // Preserve the original shortened encoder step when already on a slope.
-    encoderTargetCm -= kTileLength / 6.0f;
+    encoderTargetCm -= kTileLength / Motion::kSlopeAdvanceReductionDivisor;
   } else if (frontLeftValid || frontRightValid) {
     reference = Reference::kFront;
     const bool useLeft = frontLeftValid && (!frontRightValid || frontLeftMm >= frontRightMm);
@@ -552,7 +552,7 @@ bool motors::passObstacle() {
   const float originalHeading = targetAngle;
   bno.tryReadHeading(estimatedHeading_);
   const bool needsAlignment = rampRealignmentPending_ ||
-      fabsf(remainderf(originalHeading - estimatedHeading_, 360.0f)) >= 2.0f;
+      fabsf(remainderf(originalHeading - estimatedHeading_, 360.0f)) >= Motion::kObstacleHeadingChangeDegrees;
   if (needsAlignment && !rotate(originalHeading)) return false;
 
   const WallReading left = vlx[vlxID::frontLeft].readWall(kObstacleDistanceMm);
@@ -814,9 +814,9 @@ motors::RampResult motors::ramp(const MotionDeadline &deadline) {
   const double traveledTicks = getAverageTicks();
   uint8_t exitDistanceCm = 0;
   if (rampState == rampID::kUp && traveledTicks > kTicsPerTile) {
-    exitDistanceCm = kTileLength / 3;
-  } else if (rampState == rampID::kDown && traveledTicks > 0.8 * kTicsPerTile) {
-    exitDistanceCm = kTileLength / 2;
+    exitDistanceCm = kTileLength / Motion::kRampUpExitDistanceDivisor;
+  } else if (rampState == rampID::kDown && traveledTicks > Motion::kRampDownExitTileFraction * kTicsPerTile) {
+    exitDistanceCm = kTileLength / Motion::kRampDownExitDistanceDivisor;
   }
 
   if (exitDistanceCm != 0) {
@@ -826,7 +826,7 @@ motors::RampResult motors::ramp(const MotionDeadline &deadline) {
     if (!aligned && !buttonPressed && !deadline.expired(millis()) && encoderHealth_.hasFeedback()) {
       if (Debug::kDebugMotion) Serial.println("Retrying ramp exit alignment.");
       const uint32_t remainingMs = deadline.remainingMs(millis());
-      wait(remainingMs < 100 ? remainingMs : 100);
+      wait(remainingMs < Motion::kRampAlignmentRetryDelayMs ? remainingMs : Motion::kRampAlignmentRetryDelayMs);
       if (!buttonPressed && !deadline.expired(millis()))
         aligned = rotate(exitHeading, TurnFeedback::kAutomatic, &deadline);
     }
@@ -843,7 +843,7 @@ motors::RampResult motors::ramp(const MotionDeadline &deadline) {
   stop();
   if (!rampRealignmentPending_) {
     const uint32_t remainingMs = deadline.remainingMs(millis());
-    wait(remainingMs < 100 ? remainingMs : 100);
+    wait(remainingMs < Motion::kRampExitSettleMs ? remainingMs : Motion::kRampExitSettleMs);
   }
   return RampResult::kHandled;
 }
