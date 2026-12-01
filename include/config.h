@@ -171,3 +171,12 @@ constexpr uint32_t kWiggleStepMs = 40;
 constexpr uint8_t kVictimBlinkCycles = 5;
 constexpr uint32_t kVictimBlinkMs = 500;
 }
+
+namespace TcsConfig {
+constexpr uint8_t kRegEnable = 0x00;
+constexpr uint8_t kRegAtime = 0x01;
+constexpr uint8_t kRegControl = 0x0F;
+constexpr uint8_t kRegId = 0x12;
+constexpr uint8_t kRegStatus = 0x13;
+constexpr uint8_t kRegCdata = 0x14;
+}

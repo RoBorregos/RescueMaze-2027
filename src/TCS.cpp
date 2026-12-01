@@ -10,12 +10,6 @@ namespace {
 constexpr uint8_t kAddress = 0x29;
 constexpr uint8_t kCommand = 0x80;
 constexpr uint8_t kAutoIncrement = 0x20;
-constexpr uint8_t kRegEnable = 0x00;
-constexpr uint8_t kRegAtime = 0x01;
-constexpr uint8_t kRegControl = 0x0F;
-constexpr uint8_t kRegId = 0x12;
-constexpr uint8_t kRegStatus = 0x13;
-constexpr uint8_t kRegCdata = 0x14;
 constexpr int kColorTolerance = 20;
 constexpr uint32_t kMinimumDistanceSquared = 16 * 16;
 constexpr uint8_t kIntegration = 0xEB;
@@ -67,10 +61,11 @@ uint32_t colorDistanceSquared(const FloorSample &first, const FloorSample &secon
 bool FloorColor::begin() {
     hasProfile = false;
     uint8_t id = 0;
-    if (!readRegisters(kRegId, &id, 1) || (id != 0x44 && id != 0x4D)) return false;
-    if (!write(kRegAtime, kIntegration) || !write(kRegControl, 0x01) || !write(kRegEnable, 0x01)) return false;
+    if (!readRegisters(TcsConfig::kRegId, &id, 1) || (id != 0x44 && id != 0x4D)) return false;
+    if (!write(TcsConfig::kRegAtime, kIntegration) || !write(TcsConfig::kRegControl, 0x01) ||
+        !write(TcsConfig::kRegEnable, 0x01)) return false;
     delay(3);
-    if (!write(kRegEnable, 0x03)) return false;
+    if (!write(TcsConfig::kRegEnable, 0x03)) return false;
     delay(kIntegrationStartupWaitMs);
     hasProfile = CalibrationStorage::load(CalibrationStorage::kTcsAddress, kProfileVersion, calibration) &&
                  calibration.valid();
@@ -81,8 +76,8 @@ bool FloorColor::begin() {
 bool FloorColor::read(FloorSample &sample) {
     uint8_t data[8];
     uint8_t status = 0;
-    if (!readRegisters(kRegStatus, &status, 1) || !(status & 1) ||
-        !readRegisters(kAutoIncrement | kRegCdata, data, sizeof(data))) return false;
+    if (!readRegisters(TcsConfig::kRegStatus, &status, 1) || !(status & 1) ||
+        !readRegisters(kAutoIncrement | TcsConfig::kRegCdata, data, sizeof(data))) return false;
     sample = {channel(data), channel(data + 2), channel(data + 4), channel(data + 6)};
     return true;
 }
