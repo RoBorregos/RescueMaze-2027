@@ -63,6 +63,8 @@ private:
   // ramp
   PID rampUpPID;
   PID rampDownPID;
+  PID headingPID_;
+  double lastHeadingCorrection_ = 0.0;
   bool slope = false;
   static constexpr float kMinRampOrientation = MazeConfig::kRampAngleDegrees;
   // control Walls

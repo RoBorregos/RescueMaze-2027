@@ -20,9 +20,15 @@ void PID::reset() {
 }
 
 double PID::calculate_PID(float setpoint, float input) {
+    double output = 0.0;
+    tryCalculate(setpoint, input, output);
+    return output;
+}
+
+bool PID::tryCalculate(float setpoint, float input, double &output) {
     const uint32_t now = millis();
     const uint32_t elapsed = now - lastUpdateMs;
-    if (elapsed == 0 || elapsed < minimumPeriodMs) return 0.0;
+    if (elapsed == 0 || elapsed < minimumPeriodMs) return false;
 
     // The integral term uses the sum of the two latest errors.
     // Its result is a correction to the previous PWM, with time in ms.
@@ -32,5 +38,6 @@ double PID::calculate_PID(float setpoint, float input) {
     const float derivative = kd * (error - lastError) / elapsed;
     lastError = error;
     lastUpdateMs = now;
-    return proportional + integral + derivative;
+    output = proportional + integral + derivative;
+    return true;
 }

@@ -45,7 +45,6 @@ void Motor::setSpeed(uint16_t velocity) {
   speed = velocity;
   speed = constrain(speed, 0, static_cast<int>(Control::kPwmMax));
   analogWrite(enable, speed);
-  delay(1); // wait one milli (dont delate)
 }
 void Motor::ahead() {
   digitalWrite(in1, inverted ? LOW : HIGH);

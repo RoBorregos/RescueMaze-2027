@@ -19,7 +19,12 @@ constexpr uint8_t kRegCdata = 0x14;
 constexpr int kColorTolerance = 20;
 constexpr uint32_t kMinimumDistanceSquared = 16 * 16;
 constexpr uint8_t kIntegration = 0xEB;
-constexpr uint16_t kSaturation = (256 - kIntegration) * 1024;
+constexpr uint32_t kIntegrationCycles = 256 - kIntegration;
+constexpr uint32_t kIntegrationCycleUs = 2400;
+constexpr uint32_t kIntegrationStartupMarginUs = 4600;
+constexpr uint32_t kIntegrationStartupWaitMs =
+    (kIntegrationCycles * kIntegrationCycleUs + kIntegrationStartupMarginUs + 999) / 1000;
+constexpr uint16_t kSaturation = kIntegrationCycles * 1024;
 constexpr uint32_t kProfileVersion = 0x54435301;
 constexpr FloorSample kBlackReference = {0, 32, 25, 18};
 constexpr FloorSample kBlueReference = {0, 62, 72, 82};
@@ -66,7 +71,7 @@ bool FloorColor::begin() {
     if (!write(kRegAtime, kIntegration) || !write(kRegControl, 0x01) || !write(kRegEnable, 0x01)) return false;
     delay(3);
     if (!write(kRegEnable, 0x03)) return false;
-    delay(55);
+    delay(kIntegrationStartupWaitMs);
     hasProfile = CalibrationStorage::load(CalibrationStorage::kTcsAddress, kProfileVersion, calibration) &&
                  calibration.valid();
     if (!hasProfile) calibration = {};

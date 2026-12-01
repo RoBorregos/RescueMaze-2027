@@ -60,6 +60,8 @@ void motors::setupMotors() {
   }
   rampUpPID.changeConstants(kP_RampUp, kI_RampUp, kD_RampUp, rampTime);
   rampDownPID.changeConstants(kP_RampDown, kI_RampDown, kD_RampDown, rampTime);
+  headingPID_.changeConstants(Control::kHeadingKp, Control::kHeadingKi,
+                              Control::kHeadingKd, Control::kHeadingPidPeriodMs);
 
   targetAngle = 0;
 }
@@ -121,8 +123,10 @@ bool motors::pidEncoders(float speedReference, bool forward) {
   if (!checkEncoderHealth()) return false;
   const bool singleSide = !encoderHealth_.hasFeedbackOnBothSides();
   const bool headingValid = bno.tryReadHeading(estimatedHeading_);
-  static PID pidBno(Control::kHeadingKp, Control::kHeadingKi, Control::kHeadingKd,
-                    Control::kHeadingPidPeriodMs);
+  if (!headingValid) {
+    lastHeadingCorrection_ = 0.0;
+    headingPID_.reset();
+  }
   if (rampState != 0) changeAngle = 0;
   const float headingOffset = singleSide ? 0.0f : changeAngle;
   const float headingError = remainderf(targetAngle + headingOffset - estimatedHeading_, 360.0f);
@@ -137,7 +141,8 @@ bool motors::pidEncoders(float speedReference, bool forward) {
     speedReference = constrain(speedReference, 0.0f, singleSideSpeed);
     correctionLimit = speedReference * Motion::kSingleSideCorrectionScale;
   }
-  float correction = headingValid ? pidBno.calculate_PID(headingError, 0.0f) : 0.0f;
+  if (headingValid) headingPID_.tryCalculate(headingError, 0.0f, lastHeadingCorrection_);
+  float correction = lastHeadingCorrection_;
   correction = constrain(correction, -correctionLimit, correctionLimit);
   if (Debug::kDebugPid) Serial.println(correction);
   if (!forward) correction = -correction;
@@ -295,6 +300,8 @@ bool motors::moveDistance(uint8_t targetDistanceCm, bool forward,
 void motors::back() { setback(); }
 
 AdvanceResult motors::ahead() {
+  headingPID_.reset();
+  lastHeadingCorrection_ = 0.0;
   blackTile = false;
   blueTile = false;
   checkpoint = false;
@@ -908,13 +915,8 @@ void motors::alignAtCheckpoint() {
         remainderf(estimatedHeading_ - targetHeadingDegrees, 360.0f);
     const float errorDegrees = currentHeadingDegrees - targetHeadingDegrees;
 
-    if (fabsf(errorDegrees) < toleranceDegrees || !rotate(targetHeadingDegrees)) {
-        return;
-    }
-    if (errorDegrees < -toleranceDegrees) {
-        if (ahead().status == AdvanceStatus::kCompleted && left()) ahead();
-    } else if (errorDegrees > toleranceDegrees) {
-        if (ahead().status == AdvanceStatus::kCompleted && right()) ahead();
+    if (fabsf(errorDegrees) >= toleranceDegrees) {
+        rotate(targetHeadingDegrees);
     }
 }
 

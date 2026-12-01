@@ -14,6 +14,7 @@ public:
     PID() = default;
     PID(float kp, float ki, float kd, float periodMs);
     double calculate_PID(float setpoint, float input);
+    bool tryCalculate(float setpoint, float input, double &output);
     void changeConstants(float kp, float ki, float kd, float periodMs);
     void reset();
     float minimumPeriodMs = 20.0f;
