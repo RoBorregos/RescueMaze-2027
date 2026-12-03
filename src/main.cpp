@@ -17,26 +17,15 @@ static uint32_t last_loop_us = 0;
 static uint32_t last_print_ms = 0;
 static MoveStatus last_status = MoveStatus::kIdle;
 
-// Set to true once to spin M1..M4 one by one at startup and identify the wheels.
-static constexpr bool kSpinMotorsAtStart = false;
-
 // Text typed in the serial monitor, until Enter is pressed.
 static char command_buffer[32];
 static uint8_t command_length = 0;
 
-// Spin motor M1 to M4 one at a time, 1 s each. ignoring kMotorInverted. Wheels in the air.
-static void spinMotor(uint8_t i) {
-    Serial.print("Spinning M");
-    Serial.println(i + 1);
-    pinMode(Pins::kMotorIn1[i], OUTPUT);
-    pinMode(Pins::kMotorIn2[i], OUTPUT);
-    digitalWrite(Pins::kMotorIn1[i], HIGH);
-    digitalWrite(Pins::kMotorIn2[i], LOW);
-    analogWrite(Pins::kMotorPwm[i], 80);
-    delay(1000);
-    analogWrite(Pins::kMotorPwm[i], 0);
-    delay(1000);
-}
+// Motor test (command m): one motor at fixed power, PIDs off.
+static constexpr uint32_t kMotorTestMs = 1000;
+static const char* const kMotorNames[MotorID::kCount] = {"FL", "FR", "BL", "BR"};
+static int8_t test_motor = -1;       // Index 0..3 of the motor under test, -1 = no test running
+static uint32_t test_start_ms = 0;
 
 static void printHelp() {
     Serial.println("Commands (type and press Enter):");
@@ -46,6 +35,7 @@ static void printHelp() {
     Serial.println("  r        resume the paused move");
     Serial.println("  s        stop and cancel the move");
     Serial.println("  i        print the current state");
+    Serial.println("  m <n> <pwr> test motor n (1-4) for 1 s   e.g. m 1 80");
 }
 
 static void printTelemetry() {
@@ -66,6 +56,40 @@ static void printTelemetry() {
     Serial.println(g_chassis.getRightSpeed());
 }
 
+// "m <motor 1-4> <power>". Does not wait: updateMotorTest() stops it later.
+static void startMotorTest(const char* args) {
+    char* rest;
+    long number = strtol(args, &rest, 10);  // First number: the motor
+    int power = atoi(rest);                 // Second number: the power
+    if (number < 1 || number > MotorID::kCount || power == 0) {
+        Serial.println("use: m <motor 1-4> <power -255..255>   e.g. m 1 80");
+        return;
+    }
+    test_motor = number - 1;                // M1 is index 0
+    test_start_ms = millis();
+    g_chassis.testMotor(test_motor, power);
+    Serial.print("testing M");
+    Serial.print(number);
+    Serial.print(" ");
+    Serial.println(kMotorNames[test_motor]);
+}
+
+// Stops the motor test after kMotorTestMs and prints what the encoder counted.
+static void updateMotorTest() {
+    if (test_motor < 0) return;                              // No test running
+    if (millis() - test_start_ms < kMotorTestMs) return;     // Not finished yet
+    g_chassis.stop();
+    Serial.print("M");
+    Serial.print(test_motor + 1);
+    Serial.print(" ");
+    Serial.print(kMotorNames[test_motor]);
+    Serial.print(": ticks=");
+    Serial.print(g_chassis.getMotorTicks(test_motor));
+    Serial.print(", distance_cm=");
+    Serial.println(g_chassis.getMotorDistance(test_motor));
+    test_motor = -1;
+}
+
 // Runs one typed line
 static void runCommand(const char* line) {
     while (*line == ' ') line++;          // Skip spaces at the start
@@ -77,7 +101,7 @@ static void runCommand(const char* line) {
         Serial.println("no heading from the BNO085, cannot move");
         return;
     }
-    if (is_move && g_movements.isBusy()) {
+    if (is_move && g_movements.isBusy() || test_motor >= 0) {
         Serial.println("busy: wait for 'done' or send s");
         return;
     }
@@ -103,7 +127,15 @@ static void runCommand(const char* line) {
             break;
         case 's':
             g_movements.cancel();
+            test_motor = -1; 
             Serial.println("stopped");
+            break;
+        case 'm':
+            if (g_movements.isBusy() || test_motor >= 0) {
+                Serial.println("busy: wait for 'done' or send s");
+                break;
+            }
+            startMotorTest(line + 1);
             break;
         case 'i':
             printTelemetry();
@@ -152,10 +184,6 @@ void setup() {
 
     printHelp();
 
-    if(kSpinMotorsAtStart) {
-        for (uint8_t i = 0; i < MotorID::kCount; i++) spinMotor(i);
-    }
-
     g_chassis.begin(); //Motor and PID setup for each wheel
     if (!g_imu.begin()) {
         Serial.println("IMU failed to initialize");
@@ -186,6 +214,7 @@ void loop() {
     g_movements.update(dt);   // 3. Advance / turn logic
     g_chassis.update(dt);     // 4. Wheel speed PIDs
     reportStatusChange();     // 5. Say "done" when a move ends
+    updateMotorTest();        // 6. Stop the motor test after kMotorTestMs
 
     // Telemetry only while something is moving, so the monitor stays readable.
     if (g_movements.isBusy() && millis() - last_print_ms >= kPrintPeriodMs) {

@@ -57,7 +57,7 @@ void Motor::countTick() {
     }
 }
 
-int32_t Motor::readTicks() const {
+int32_t Motor::getTicks() const {
     noInterrupts();
     int32_t current_ticks = ticks;
     interrupts();
@@ -67,7 +67,7 @@ int32_t Motor::readTicks() const {
 void Motor::update(float dt) {
     if (dt <= 0.0f) return;
 
-    int32_t current_ticks = readTicks();
+    int32_t current_ticks = getTicks();
     int32_t delta_ticks = current_ticks - last_ticks;
     last_ticks = current_ticks;
     float raw_speed = (delta_ticks * cm_per_tick) / dt;
@@ -77,7 +77,7 @@ void Motor::update(float dt) {
 }
 
 float Motor::getDistance() const {
-    return readTicks() * cm_per_tick;
+    return getTicks() * cm_per_tick;
 }
 
 // TB6612FNG: both direction pins HIGH = brake

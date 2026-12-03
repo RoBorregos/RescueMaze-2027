@@ -93,3 +93,17 @@ float Chassis::getLeftSpeed() const {
 float Chassis::getRightSpeed() const {
     return (motors[MotorID::kFrontRight].getSpeed() + motors[MotorID::kBackRight].getSpeed()) / 2.0f;
 }
+
+void Chassis::testMotor(uint8_t index, int power) {
+    stop();                          // All PIDs off, all motors braked
+    resetDistance();                 // Count ticks from 0
+    motors[index].setPower(power);   // Only this motor moves
+}
+
+int32_t Chassis::getMotorTicks(uint8_t index) const {
+    return motors[index].getTicks();
+}
+
+float Chassis::getMotorDistance(uint8_t index) const {
+    return motors[index].getDistance();
+}

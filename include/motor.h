@@ -19,8 +19,6 @@ class Motor {
         int32_t last_ticks;       // Ticks at the previous update()
         float speed_cm_s;         // Filtered speed
 
-        int32_t readTicks() const;
-
     public:
         void initialize(uint8_t in1_pin_, uint8_t in2_pin_, uint8_t pwm_pin_,
                         uint8_t enc_c1_pin_, uint8_t enc_c2_pin_,
@@ -34,6 +32,7 @@ class Motor {
         int getPower() const;
         float getSpeed() const;     // Returns speed in cm/s
         float getDistance() const;  // Since last reset, in cm
+        int32_t getTicks() const;   // Encoder ticks since last reset, forward = positive
 };
 
 #endif
