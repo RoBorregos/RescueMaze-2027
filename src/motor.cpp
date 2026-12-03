@@ -29,8 +29,8 @@ void Motor::initialize(uint8_t in1_pin_, uint8_t in2_pin_, uint8_t pwm_pin_,
 }
 
 void Motor::setPower(int power_) {
-    // Clip power to [-255, 255]
-    power = constrain(power_, -255, 255);
+    const int max_power = static_cast<int>(Control::kPwmMax);
+    power = constrain(power_, -max_power, max_power);
     int actual_power = motor_inverted ? -power : power;
 
     if (actual_power > 0) {
@@ -44,7 +44,7 @@ void Motor::setPower(int power_) {
         digitalWrite(in2_pin, LOW);
     }
 
-    analogWrite(pwm_pin, abs(actual_power));
+    analogWrite(pwm_pin, abs(actual_power)); //Apply power to the motor using PWM
 }
 
 // Runs on every edge of channel C1. Channel C2 tells the direction:

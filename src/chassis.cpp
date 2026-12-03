@@ -50,7 +50,7 @@ void Chassis::update(float dt) {
     for (uint8_t i = 0; i < MotorID::kCount; i++) {
         motors[i].update(dt);
         if (stopped) continue;
-        float pid_output = pids[i].calculate_PID(target_speeds[i], motors[i].getSpeed(), dt);
+        float pid_output = pids[i].calculate(target_speeds[i], motors[i].getSpeed(), dt);
         motors[i].setPower(static_cast<int>(pid_output));
     }
 }

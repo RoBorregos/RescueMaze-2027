@@ -3,8 +3,8 @@
 
 #include <stdint.h>
 
-// Test robot. Pins taken from the test schematic (EsquematicoPrueba).
-// Teensy 4.1 + 2x TB6612FNG + 2-channel encoders.
+// Pins from the final schematic (Maze.kicad_sch).
+// Teensy 4.1 + 2x TB6612FNG + 4x Pololu 100:1 HPCB 12 V with 12 CPR encoders.
 
 namespace MotorID {
 constexpr uint8_t kFrontLeft = 0;   // M1
@@ -59,7 +59,6 @@ constexpr float kGearRatio = 100.37f;
 constexpr float kTicksPerWheelRev = kEncoderTicksPerMotorRev * kCountedEdgeFraction * kGearRatio; //~602 
 constexpr float kCmPerTick = (kPi * kWheelDiameterCm) / kTicksPerWheelRev;
 
-constexpr float kTileSizeCm = 28.0f;
 } 
 
 namespace Control {

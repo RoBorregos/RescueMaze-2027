@@ -16,7 +16,6 @@ static constexpr uint32_t kPrintPeriodMs = 100;  // Telemetry over USB, 10 times
 static uint32_t last_loop_us = 0;
 static uint32_t last_print_ms = 0;
 static MoveStatus last_status = MoveStatus::kIdle;
-static uint8_t step_index = 0;
 
 // Set to true once to spin M1..M4 one by one at startup and identify the wheels.
 static constexpr bool kSpinMotorsAtStart = false;
@@ -125,7 +124,9 @@ static void readSerialCommands() {
                 runCommand(command_buffer);
                 command_length = 0;
             }
-        } else if (command_length < sizeof(command_buffer) - 1) {
+        } 
+        
+        else if (command_length < sizeof(command_buffer) - 1) {
             command_buffer[command_length] = c;
             command_length++;
         }
@@ -145,7 +146,6 @@ static void reportStatusChange() {
     }
     last_status = status;
 }
-
 
 void setup() {
     Serial.begin(Comms::kUsbBaudRate);
@@ -169,7 +169,7 @@ void setup() {
 
     g_movements.begin(&g_chassis, &g_imu); //Connect the Movements class to the Chassis class
 
-    Serial.println(g_imu.isReady() ? "start" : "no heading, sequence disabled");
+    Serial.println(g_imu.isReady() ? "start" : "no heading, moves disabled");
     last_loop_us = micros();
 }
 
@@ -183,8 +183,8 @@ void loop() {
 
     readSerialCommands();     // 1. Orders typed in the monitor
     g_imu.update();           // 2. Read the heading
-    g_chassis.update(dt);     // 3. Wheel speed PIDs
-    g_movements.update(dt);   // 4. Advance / turn logic
+    g_movements.update(dt);   // 3. Advance / turn logic
+    g_chassis.update(dt);     // 4. Wheel speed PIDs
     reportStatusChange();     // 5. Say "done" when a move ends
 
     // Telemetry only while something is moving, so the monitor stays readable.

@@ -39,7 +39,7 @@ float PID::limit(float value) {
     }
 }
 
-float PID::calculate_PID(float target, float measurement, float dt){
+float PID::calculate(float target, float measurement, float dt){
     if (dt <= 0) return 0; //Safe | Do not divide with 0
 
     float error = target - measurement;

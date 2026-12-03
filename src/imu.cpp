@@ -14,7 +14,6 @@ bool Imu::begin() {
     heading_deg = 0.0f;
 
     if(!bno.begin_I2C(ImuConfig::kAddress, &Wire)) {
-        Serial.println("Failed to find BNO08x chip");
         return false;
     }
 
@@ -32,6 +31,7 @@ void Imu::update() {
 
      // If the sensor restarted by itself, its reports are off again.
     if (bno.wasReset()) {
+        has_reading = false;
         enableReports();
     }
     

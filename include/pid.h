@@ -22,7 +22,7 @@ class PID {
         PID(float kp_, float ki_, float kd_, float output_limit_);
 
         //dt: Seconds since last call
-        float calculate_PID(float target, float measurement, float dt);
+        float calculate(float target, float measurement, float dt);
 
         void changeConstants(float kp_, float ki_, float kd_);
         void reset();
