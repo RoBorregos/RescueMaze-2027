@@ -107,3 +107,9 @@ int32_t Chassis::getMotorTicks(uint8_t index) const {
 float Chassis::getMotorDistance(uint8_t index) const {
     return motors[index].getDistance();
 }
+
+void Chassis::setWheelGains(float kp, float ki, float kd) {
+    for (uint8_t i = 0; i < MotorID::kCount; i++) {
+        pids[i].changeConstants(kp, ki, kd);
+    }
+}

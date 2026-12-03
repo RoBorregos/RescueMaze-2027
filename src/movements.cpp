@@ -187,3 +187,11 @@ return constrain(progress, 0.0f, 1.0f);
 float Movements::getTargetHeading() const {
 return target_heading_deg;
 }
+
+void Movements::setTurnGains(float kp, float ki, float kd) {
+    turn_pid.changeConstants(kp, ki, kd);
+}
+
+void Movements::setHeadingGains(float kp, float ki, float kd) {
+    heading_pid.changeConstants(kp, ki, kd);
+}

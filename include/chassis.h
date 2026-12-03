@@ -26,6 +26,7 @@ class Chassis {
         void testMotor(uint8_t index, int power);       // PIDs off, one motor at fixed power. Tests only
         int32_t getMotorTicks(uint8_t index) const;
         float getMotorDistance(uint8_t index) const;    // cm
+        void setWheelGains(float kp, float ki, float kd);  // Same gains for the 4 wheel PIDs
 };
 
 #endif

@@ -41,6 +41,8 @@ class Movements {
         MoveStatus getStatus() const;
         float getProgress() const;             // 0.0 at the start of the move, 1.0 when done
         float getTargetHeading() const;
+        void setTurnGains(float kp, float ki, float kd);
+        void setHeadingGains(float kp, float ki, float kd);
 };
 
 #endif

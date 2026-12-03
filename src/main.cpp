@@ -36,6 +36,7 @@ static void printHelp() {
     Serial.println("  s        stop and cancel the move");
     Serial.println("  i        print the current state");
     Serial.println("  m <n> <pwr> test motor n (1-4) for 1 s   e.g. m 1 80");
+    Serial.println("  k <w|t|h> <kp> <ki> <kd>  PID gains: wheels/turn/heading");
 }
 
 static void printTelemetry() {
@@ -90,6 +91,39 @@ static void updateMotorTest() {
     test_motor = -1;
 }
 
+// "k <w|t|h> <kp> <ki> <kd>": change PID gains without recompiling. Lost on reboot.
+static void setGains(const char* args) {
+    while (*args == ' ') args++;          // Skip spaces
+    char which = args[0];                 // w = wheels, t = turn, h = heading
+
+    float gains[3];                       // kp, ki, kd
+    const char* cursor = args + 1;
+    for (uint8_t n = 0; n < 3; n++) {
+        char* end;
+        gains[n] = strtod(cursor, &end);
+        if (end == cursor) {              // No number found there
+            Serial.println("use: k <w|t|h> <kp> <ki> <kd>   e.g. k w 2 10 0");
+            return;
+        }
+        cursor = end;                     // Next number starts where this one ended
+    }
+
+    switch (which) {
+        case 'w': g_chassis.setWheelGains(gains[0], gains[1], gains[2]);     Serial.print("wheel");   break;
+        case 't': g_movements.setTurnGains(gains[0], gains[1], gains[2]);    Serial.print("turn");    break;
+        case 'h': g_movements.setHeadingGains(gains[0], gains[1], gains[2]); Serial.print("heading"); break;
+        default:
+            Serial.println("use: k <w|t|h> <kp> <ki> <kd>   e.g. k w 2 10 0");
+            return;
+    }
+    Serial.print(" gains: kp=");
+    Serial.print(gains[0]);
+    Serial.print(" ki=");
+    Serial.print(gains[1]);
+    Serial.print(" kd=");
+    Serial.println(gains[2]);
+}
+
 // Runs one typed line
 static void runCommand(const char* line) {
     while (*line == ' ') line++;          // Skip spaces at the start
@@ -136,6 +170,9 @@ static void runCommand(const char* line) {
                 break;
             }
             startMotorTest(line + 1);
+            break;
+        case 'k':
+            setGains(line + 1);
             break;
         case 'i':
             printTelemetry();
