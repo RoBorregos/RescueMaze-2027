@@ -1,5 +1,6 @@
 #include "RobotStartup.h"
 
+#include "hardware/KitDispenser.h"
 #include "Pins_ID.h"
 #include "config.h"
 #include "hardware/display.h"
@@ -48,5 +49,6 @@ void RobotStartup::begin(Robot &robot) {
     beginI2cBuses();
     beginSensors(robot);
     robot.setupMotors();
+    KitDispenser::begin();
     Display::begin();
 }
