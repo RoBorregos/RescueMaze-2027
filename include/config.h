@@ -5,13 +5,190 @@ namespace Comms {
 constexpr uint32_t kUsbBaudRate = 115200;
 constexpr uint32_t kI2cClockHz = 100000;
 constexpr uint8_t kOledAddress = 0x3C;
+constexpr uint32_t kButtonDebounceMs = 300;
 }
 
 namespace Debug {
 // Default for the routine diagnostics below. Override a category to isolate its logs.
 constexpr bool kEnabled = false;
+constexpr bool kDebugStartup = kEnabled;
 constexpr bool kDebugDisplay = kEnabled;
 constexpr bool kDebugSensors = true;
+constexpr bool kDebugMotion = true;
+constexpr bool kDebugWalls = kEnabled;
+constexpr bool kDebugFloorColor = kEnabled;
+// PID telemetry can print on every control cycle.
+constexpr bool kDebugPid = false;
+}
+
+namespace Startup {
+// Settle after sensor and motor setup, then take the BNO heading reference.
+constexpr uint32_t kSettleMs = 1000;
+constexpr uint32_t kSettlePollMs = 10;
+}
+
+namespace Geometry {
+constexpr float kPi = 3.14159265f;
+constexpr float kWheelDiameterCm = 4.7f;
+constexpr float kTrackWidthCm = 15.0f;
+
+constexpr float kEncoderTicksPerMotorRev = 22.0f;
+constexpr float kGearRatio = 30.0f;  // Motor revolutions per wheel revolution.
+
+constexpr float kTicksPerWheelRev = kEncoderTicksPerMotorRev * kGearRatio;
+// Apply the existing distance correction to the counts from channel A rising edges.
+constexpr float kRisingTickDistanceScale = 0.94891377f;
+constexpr float kCmPerRisingTick =
+    (kPi * kWheelDiameterCm / kTicksPerWheelRev) * kRisingTickDistanceScale;
+constexpr float kTileSizeCm = 30.0f;
+}
+
+namespace EncoderConfig {
+// Judge progress only while a wheel is receiving meaningful power.
+constexpr uint16_t kWatchPwm = 50;
+// Use a longer progress window after each start.
+constexpr uint32_t kInitialProgressWindowMs = 750;
+constexpr uint32_t kProgressWindowMs = 350;
+constexpr float kMinProgressCm = 0.2f;
+// Consecutive windows before a whole side is excluded instead of reported as a stall.
+constexpr uint8_t kSideLossWindows = 2;
+} // namespace EncoderConfig
+
+namespace Control {
+constexpr float kPwmMax = 255.0f;
+constexpr float kPwmFrequencyHz = 20000.0f;  // High frequency reduces audible motor whine.
+
+// Wheel PID and speed sampling.
+constexpr uint32_t kWheelPidPeriodMs = 20;
+constexpr uint32_t kAdvanceControlPeriodMs = 10;
+constexpr uint32_t kEncoderSpeedWindowMs = 40;
+constexpr float kTurnPwmStepMax = 10.0f;
+constexpr float toWheelPidTicks(float speedCmS) {
+    return speedCmS * (kEncoderSpeedWindowMs / 1000.0f) / Geometry::kCmPerRisingTick;
+}
+constexpr float kWheelKp = 1.0f;
+constexpr float kWheelKi = 0.0f;
+constexpr float kWheelKd = 1.35f;
+constexpr float kHeadingCorrectionCmSPerDegree = 0.50f;
+constexpr float kHeadingSlowdownPerDegree = 0.045f;
+constexpr float kHeadingMaxCorrectionFraction = 0.60f;
+constexpr float kRampUpCorrectionMax = 15.0f;
+constexpr float kRampDownCorrectionMax = 6.0f;
+// Ramp traversal wheel speeds, in encoder ticks per kEncoderSpeedWindowMs.
+constexpr float kRampUpSpeedTicks = 20.0f;
+constexpr float kRampDownSpeedTicks = 9.0f;
+// Ramp side-centering PID: the output is the speed difference between the two sides.
+constexpr uint32_t kRampPidPeriodMs = 20;
+constexpr float kRampUpKp = 0.2f;
+constexpr float kRampUpKi = 0.01f;
+constexpr float kRampUpKd = 0.1f;
+constexpr float kRampDownKp = 0.15f;
+constexpr float kRampDownKi = 0.0f;
+constexpr float kRampDownKd = 0.03f;
+constexpr int kMinForwardPwm = 70;
+constexpr int kMaxForwardPwm = 180;
+}
+
+namespace Motion {
+constexpr float kTurnSpeedCmS = 8.0f;
+constexpr float kTurnToleranceDegrees = 0.5f;
+constexpr float kEncoderTurnToleranceDegrees = 2.0f;
+// Initial estimates based on BNO measurements on the floor.
+constexpr float kEncoderRightTurnScale = 0.65f;
+constexpr float kEncoderLeftTurnScale = 0.85f;
+constexpr float scaleEncoderTurn(float degrees) {
+    return degrees * (degrees < 0.0f ? kEncoderLeftTurnScale : kEncoderRightTurnScale);
+}
+constexpr int kNoEncoderMinPwm = 55;
+constexpr int kNoEncoderMaxPwm = 100;
+// Open-loop turn PWM for a side without encoders; the BNO closes the loop.
+constexpr float kOpenLoopTurnMinPwm = 80.0f;
+constexpr float kOpenLoopTurnMaxPwm = 170.0f;
+// One automatic retry of the remaining motion after a timeout with real progress.
+constexpr float kTurnRetryMinProgressDegrees = 2.0f;
+constexpr float kAdvanceRetryMinProgressCm = 1.0f;
+constexpr uint32_t kStallRetryPauseMs = 150;
+constexpr float kSingleSideSpeedCmS = 10.0f;
+constexpr float kMaxAdvanceHeadingErrorDegrees = 22.0f;
+constexpr float kSingleSideMaxHeadingErrorDegrees = 15.0f;
+constexpr float kSingleSideCorrectionScale = 0.5f;
+constexpr float kSlopeAdvanceReductionDivisor = 6.0f;
+constexpr uint8_t kRampUpExitDistanceDivisor = 3;
+constexpr uint8_t kRampDownExitDistanceDivisor = 2;
+constexpr double kRampDownExitTileFraction = 0.8;
+constexpr uint32_t kRampAlignmentRetryDelayMs = 100;
+constexpr uint32_t kRampExitSettleMs = 100;
+constexpr uint32_t kTurnTimeoutMs = 8000;
+constexpr uint32_t kHalfTurnTimeoutMs = 2 * kTurnTimeoutMs;
+constexpr float kHalfTurnMinDegrees = 175.0f;
+constexpr float kTurnSpeedGain = 0.24f;
+constexpr float kMinTurnSpeedCmS = 2.5f;
+constexpr uint32_t kTurnSettleMs = 150;
+constexpr float kSlopeAngleDegrees = 7.0f;
+constexpr float kStartOnSlopeAngleDegrees = 15.0f;
+constexpr float kCheckpointAngleToleranceDegrees = 10.0f;
+constexpr float kMinSpeedCmS = 5.0f;
+constexpr float kDecelGain = 3.0f;  // Speed = gain * remaining cm, slows near the goal
+constexpr uint32_t kTileAdvanceTimeoutMs = 8000;
+// Encoder stop tolerance: brake this close to the target so coasting does not overshoot it.
+constexpr float kEncoderStopToleranceCm = 0.3f;
+constexpr uint32_t kTileBrakeSettleMs = 150;
+constexpr uint32_t kRampTimeoutMs = 12000;
+constexpr uint32_t kDistanceMoveMarginMs = 2000;
+}
+
+namespace MazeConfig {
+constexpr uint8_t kWhiteTileCost = 1;
+constexpr uint8_t kBlueTileCost = 21;
+constexpr uint8_t kRampTileCost = 7;
+constexpr uint8_t kBlackTileCost = 100;
+// Wall classification thresholds, relative to the robot's heading.
+constexpr uint16_t kFrontWallDistanceMm = 180;
+constexpr uint16_t kSideWallDistanceMm = 220;
+constexpr uint16_t kBackWallDistanceMm = 180;
+
+// Centering and usable wall reference distances, not wall classification.
+constexpr uint16_t kWallReferenceMaxMm = 600;
+// Temporary: advance by encoders only. Set true to restore advancing against front/rear walls.
+constexpr bool kAdvanceByWalls = false;
+constexpr uint16_t kWallReferenceMinMm = 10;
+constexpr uint32_t kAdvanceRangePollMs = 25;
+constexpr uint32_t kWallReferenceLossMs = 300;
+// A wall reading is accepted only if it shows at least this much progress.
+constexpr float kMinWallProgressCm = 0.3f;
+// Lateral centering while advancing. The heading offset grows with the distance from the
+// tile center: kWallAvoidDegreesPerMm per mm, up to kWallAvoidMaxDegrees.
+// Positive headings turn clockwise (right).
+constexpr float kWallAvoidDegreesPerMm = 0.3f;
+// Keep below Motion::kSingleSideMaxHeadingErrorDegrees (15): a larger offset aborts an
+// advance that has encoder feedback on one side only.
+constexpr float kWallAvoidMaxDegrees = 10.0f;
+// Side reading with the robot centered on the tile, measured on the robot.
+constexpr uint16_t kSideWallCenterMm = 85;
+// A side reading below this is this tile's wall for centering.
+constexpr uint16_t kSideCenteringMaxMm = 220;
+// With one side wall: steer away below kSideWallNearMm, toward it above kSideWallFarMm,
+// and keep straight in between.
+constexpr uint16_t kSideWallNearMm = 60;
+constexpr uint16_t kSideWallFarMm = 110;
+// With both side walls, steer when the readings differ by more than this.
+constexpr uint16_t kSideCenterDeadbandMm = 15;
+// Drop the offset for the last part of the advance so the robot ends straight.
+constexpr float kWallAvoidMinRemainingCm = 8.0f;
+constexpr uint16_t kFrontStopMm = 35;
+constexpr uint16_t kCenterFrontMm = 100;
+constexpr uint16_t kCenterBackMm = 75;
+constexpr uint16_t kCenterToleranceMm = 5;
+constexpr float kTravelSpeedCmS = 16.0f;
+constexpr float kRampAngleDegrees = 18.0f;
+constexpr bool kUseFloorColor = true;
+constexpr float kLateralClearanceCm = 6.0f;
+constexpr float kRampWallDistanceCm = 15.0f;
+constexpr float kRampFrontDifferenceCm = 2.0f;
+constexpr uint32_t kFloorColorSampleMs = 50;
+constexpr uint32_t kBlackTileRetreatTimeoutMs = 4000;
+constexpr float kBlackTileReturnToleranceCm = 1.0f;
+constexpr uint32_t kBlueTileWaitMs = 5500;
 }
 
 namespace BnoConfig {
