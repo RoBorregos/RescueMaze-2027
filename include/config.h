@@ -6,6 +6,12 @@ constexpr uint32_t kUsbBaudRate = 115200;
 constexpr uint32_t kI2cClockHz = 100000;
 constexpr uint8_t kOledAddress = 0x3C;
 constexpr uint32_t kButtonDebounceMs = 300;
+// Lack of progress: the button must still be pressed after this to count.
+constexpr uint32_t kButtonConfirmMs = 50;
+// Holding the button this long after the restart reboots the Teensy.
+constexpr uint32_t kRebootHoldMs = 500;
+// Wait for the system reset to take effect.
+constexpr uint32_t kRebootWaitMs = 500;
 }
 
 namespace Debug {
@@ -17,6 +23,8 @@ constexpr bool kDebugSensors = true;
 constexpr bool kDebugMotion = true;
 constexpr bool kDebugWalls = kEnabled;
 constexpr bool kDebugFloorColor = kEnabled;
+// Exploration steps, coordinates and route decisions in Maze.cpp.
+constexpr bool kDebugNavigation = true;
 // PID telemetry can print on every control cycle.
 constexpr bool kDebugPid = false;
 }
@@ -215,6 +223,22 @@ constexpr uint32_t kSoftResetHoldMs = 2;
 constexpr uint32_t kBootMs = 15;
 // Settle after pulling every XSHUT low, before sweeping the bus.
 constexpr uint32_t kShutdownSettleMs = 10;
+}
+
+namespace KitConfig {
+constexpr uint8_t kHarmedKits = 2;
+constexpr uint8_t kStableKits = 1;
+constexpr uint16_t kLeftCenterDegrees = 90;
+constexpr uint16_t kLeftFeedDegrees = 50;
+constexpr uint16_t kLeftReleaseDegrees = 10;
+constexpr uint16_t kRightCenterDegrees = 90;
+constexpr uint16_t kRightFeedDegrees = 133;
+constexpr uint16_t kRightReleaseDegrees = 170;
+constexpr uint16_t kWiggleDegrees = 6;
+constexpr uint32_t kServoSettleMs = 200;
+constexpr uint32_t kWiggleStepMs = 40;
+constexpr uint8_t kVictimBlinkCycles = 5;
+constexpr uint32_t kVictimBlinkMs = 500;
 }
 
 namespace TcsConfig {
