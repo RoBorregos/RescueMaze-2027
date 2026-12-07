@@ -74,6 +74,7 @@ constexpr float kTurnPwmStepMax = 10.0f;
 constexpr float toWheelPidTicks(float speedCmS) {
     return speedCmS * (kEncoderSpeedWindowMs / 1000.0f) / Geometry::kCmPerRisingTick;
 }
+// Incremental PID, see util/PID.h: here kp acts as the integral gain and kd as the proportional gain.
 constexpr float kWheelKp = 1.0f;
 constexpr float kWheelKi = 0.0f;
 constexpr float kWheelKd = 1.35f;
@@ -93,8 +94,6 @@ constexpr float kRampUpKd = 0.1f;
 constexpr float kRampDownKp = 0.15f;
 constexpr float kRampDownKi = 0.0f;
 constexpr float kRampDownKd = 0.03f;
-constexpr int kMinForwardPwm = 70;
-constexpr int kMaxForwardPwm = 180;
 }
 
 namespace Motion {
