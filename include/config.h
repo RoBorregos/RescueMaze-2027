@@ -81,11 +81,19 @@ constexpr float kWheelKd = 1.35f;
 constexpr float kHeadingCorrectionCmSPerDegree = 0.50f;
 constexpr float kHeadingSlowdownPerDegree = 0.045f;
 constexpr float kHeadingMaxCorrectionFraction = 0.60f;
-constexpr float kRampUpCorrectionMax = 15.0f;
-constexpr float kRampDownCorrectionMax = 6.0f;
-// Ramp traversal wheel speeds, in encoder ticks per kEncoderSpeedWindowMs.
-constexpr float kRampUpSpeedTicks = 20.0f;
-constexpr float kRampDownSpeedTicks = 9.0f;
+
+// Ramp traversal, in cm/s so they keep their meaning with another wheel or encoder.
+// Values match the tested tick values (20, 9, 15, 6) on the test robot.
+constexpr float kRampUpSpeedCmS = 10.61f;
+constexpr float kRampDownSpeedCmS = 4.78f;
+constexpr float kRampUpCorrectionMaxCmS = 7.96f;
+constexpr float kRampDownCorrectionMaxCmS = 3.18f;
+// The same values in encoder ticks per kEncoderSpeedWindowMs, used by the ramp code.
+constexpr float kRampUpSpeedTicks = toWheelPidTicks(kRampUpSpeedCmS);
+constexpr float kRampDownSpeedTicks = toWheelPidTicks(kRampDownSpeedCmS);
+constexpr float kRampUpCorrectionMax = toWheelPidTicks(kRampUpCorrectionMaxCmS);
+constexpr float kRampDownCorrectionMax = toWheelPidTicks(kRampDownCorrectionMaxCmS);
+
 // Ramp side-centering PID: the output is the speed difference between the two sides.
 constexpr uint32_t kRampPidPeriodMs = 20;
 constexpr float kRampUpKp = 0.2f;
