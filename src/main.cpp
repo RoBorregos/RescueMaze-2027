@@ -2,9 +2,14 @@
 #include "robot/Robot.h"
 #include "Pins_ID.h"
 #include "RobotStartup.h"
+#include "maze/Maze.h"
 #include "config.h"
 #include "hardware/display.h"
 #include <Arduino.h>
+
+namespace {
+Maze navigation;
+}
 
 void setup() {
   Serial.begin(Comms::kUsbBaudRate);
@@ -34,4 +39,4 @@ void setup() {
   Display::print("READY");
 }
 
-void loop() {}
+void loop() { navigation.explore(); }
