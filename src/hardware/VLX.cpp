@@ -103,7 +103,7 @@ bool VLX::beginInstalled(VLX (&sensors)[kSlotCount]) {
 bool VLX::begin(uint8_t connector) {
   initialized = false;
   lastRangeMm_ = 0;
-  distance = VlxConfig::kOutOfRangeCm;
+  distance = NAN;
   if (connector < 1 || connector > sizeof(Pins::vlxXshut)) return false;
   const bool hasXshut = connector != Pins::vlxWithoutXshut;
   const uint8_t address = hasXshut ? kFirstAssignedAddress + connector - 1 : kDefaultAddress;
@@ -138,7 +138,17 @@ bool VLX::begin(uint8_t connector) {
 
 float VLX::getDistance() {
   uint16_t millimeters;
-  distance = readValidMillimeters(millimeters) ? millimeters / 10.0f : VlxConfig::kOutOfRangeCm;
+  const RangeReading reading = pollRange(millimeters);
+  if (reading == RangeReading::kDistance) {
+    distance = millimeters / 10.0f;
+  } else if (reading == RangeReading::kNoEcho) {
+    distance = VlxConfig::kOutOfRangeCm;
+  } else if (reading == RangeReading::kInvalid || lastRangeMm_ == 0 ||
+             millis() - lastRangeMs_ > VlxConfig::kRangeFreshnessMs) {
+    distance = NAN;
+  } else {
+    distance = lastRangeMm_ / 10.0f;
+  }
   return distance;
 }
 

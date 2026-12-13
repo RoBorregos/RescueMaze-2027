@@ -17,7 +17,7 @@ constexpr uint32_t kIntegrationStartupMarginUs = 4600;
 constexpr uint32_t kIntegrationStartupWaitMs =
     (kIntegrationCycles * kIntegrationCycleUs + kIntegrationStartupMarginUs + 999) / 1000;
 constexpr uint16_t kSaturation = kIntegrationCycles * 1024;
-constexpr uint32_t kProfileVersion = 0x54435301;
+constexpr uint32_t kProfileVersion = 0x54435302;
 constexpr FloorSample kBlackReference = {0, 32, 25, 18};
 constexpr FloorSample kBlueReference = {0, 62, 72, 82};
 constexpr FloorSample kCheckpointReference = {0, 1540, 1354, 1272};
@@ -137,7 +137,7 @@ FloorTile FloorCalibration::classify(const FloorSample &sample) const {
         matchesCalibratedBlue(sample, referenceAt(static_cast<uint8_t>(FloorTile::kBlue) - 1))) {
         return FloorTile::kBlue;
     }
-    return closest;
+    return closest == FloorTile::kUnknown ? FloorTile::kWhite : closest;
 }
 
 FloorTile FloorColor::classify(const FloorSample &sample) const {

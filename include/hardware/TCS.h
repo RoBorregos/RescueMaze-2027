@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-enum class FloorTile { kUnknown, kBlack, kBlue, kCheckpoint };
+enum class FloorTile { kUnknown, kBlack, kBlue, kCheckpoint, kWhite };
 
 struct FloorSample {
     uint16_t clear, red, green, blue;
@@ -12,7 +12,6 @@ struct FloorSample {
 struct FloorCalibration {
     static constexpr uint8_t kTileCount = 3;
     FloorSample samples[kTileCount];
-    FloorSample reserved;  // Keep the EEPROM layout compatible with older profiles.
 
     bool valid() const;
     FloorTile classify(const FloorSample &sample) const;

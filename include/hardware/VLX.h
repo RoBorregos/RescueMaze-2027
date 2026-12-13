@@ -1,7 +1,6 @@
 #pragma once
 #include "Pins_ID.h"
 #include "config.h"
-#include "util/SingleEMAFilter.h"
 #include <Adafruit_Sensor.h>
 #include <Adafruit_VL53L0X.h>
 #include <Arduino.h>
@@ -18,7 +17,7 @@ private:
 
 public:
   bool initialized = false;
-  float distance = VlxConfig::kOutOfRangeCm;
+  float distance = NAN;
   // Movement distances are in centimeters. Wall readings use millimeters.
   Adafruit_VL53L0X VLX_ = Adafruit_VL53L0X();
   float getDistance();
