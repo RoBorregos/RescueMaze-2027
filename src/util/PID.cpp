@@ -30,8 +30,7 @@ bool PID::tryCalculate(float setpoint, float input, double &output) {
     const uint32_t elapsed = now - lastUpdateMs;
     if (elapsed == 0 || elapsed < minimumPeriodMs) return false;
 
-    // The integral term uses the sum of the two latest errors.
-    // Its result is a correction to the previous PWM, with time in ms.
+    // This calculates a correction using the current and previous errors; time is in ms.
     const float error = setpoint - input;
     const float proportional = kp * error;
     const float integral = ki * (error + lastError);

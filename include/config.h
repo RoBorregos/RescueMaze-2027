@@ -91,7 +91,7 @@ constexpr int kMaxForwardPwm = 180;
 
 namespace Motion {
 constexpr float kTurnSpeedCmS = 8.0f;
-constexpr float kTurnToleranceDegrees = 0.5f;
+constexpr float kTurnToleranceDegrees = 1.5f;
 constexpr float kEncoderTurnToleranceDegrees = 2.0f;
 // Initial estimates based on BNO measurements on the floor.
 constexpr float kEncoderRightTurnScale = 0.65f;

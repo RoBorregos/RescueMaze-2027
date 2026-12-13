@@ -83,6 +83,7 @@ void Chassis::pidWheel(float targetSpeed, uint8_t i, bool turning) {
   }
   const float maxPwm = health_.hasFeedbackOnBothSides()
                            ? Control::kPwmMax : Motion::kNoEncoderMaxPwm;
+  // Add the speed correction to the previous PWM, then keep it within the allowed range.
   wheelPwm_[i] = constrain(wheelPwm_[i] + static_cast<float>(correction), 0.0f, maxPwm);
   const uint16_t speed = static_cast<uint16_t>(wheelPwm_[i]);
   motor[i].setSpeed(speed);
