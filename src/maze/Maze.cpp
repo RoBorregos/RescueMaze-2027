@@ -289,7 +289,7 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
   unvisited.push(robotCoord);
   coord next;
   Tile *currentTile;
-  TileDirection oppositeDirection;
+  TileDirection oppositeDirection = TileDirection::kNone;
   bool atStartTile = true;
 
   while (!unvisited.empty()) {
