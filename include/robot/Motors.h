@@ -14,7 +14,7 @@ inline float advancePidTarget(float remainingCm) {
 
 // The four wheels: direction, per-wheel speed PID, encoder health and travelled distance.
 // Knows nothing about heading, walls or the maze.
-class Chassis {
+class Motors {
 public:
   static constexpr float kMinSpeedForward = Control::toWheelPidTicks(Motion::kMinSpeedCmS);
   static constexpr float kMaxSpeedForward = Control::toWheelPidTicks(MazeConfig::kTravelSpeedCmS);

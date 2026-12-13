@@ -23,7 +23,7 @@ bool Robot::moveDistance(uint8_t targetDistanceCm, bool forward,
     stop();
     return false;
   }
-  forward ? chassis.setAhead() : chassis.setBack();
+  forward ? motors.setAhead() : motors.setBack();
   resetTicks();
   const uint32_t startedMs = millis();
   const uint32_t timeoutMs = Motion::kDistanceMoveMarginMs +
@@ -31,8 +31,8 @@ bool Robot::moveDistance(uint8_t targetDistanceCm, bool forward,
   bool reachedTarget = false;
   bool timedOut = false;
   while (!buttonPressed && (!deadline || !deadline->expired(millis())) &&
-         chassis.checkEncoderHealth()) {
-    if (chassis.distanceCm() >= targetDistanceCm) {
+         motors.checkEncoderHealth()) {
+    if (motors.distanceCm() >= targetDistanceCm) {
       reachedTarget = true;
       break;
     }
@@ -40,7 +40,7 @@ bool Robot::moveDistance(uint8_t targetDistanceCm, bool forward,
       timedOut = true;
       break;
     }
-    if (!driveStraight((Chassis::kMinSpeedForward + Chassis::kMaxSpeedForward) / 2, forward)) break;
+    if (!driveStraight((Motors::kMinSpeedForward + Motors::kMaxSpeedForward) / 2, forward)) break;
   }
   stop();
   if (timedOut) Serial.println("Short move timed out.");
@@ -104,13 +104,13 @@ AdvanceResult Robot::advanceTile() {
   bool timeoutRetryUsed = false;
   float travelAtTimeoutCheckCm = 0.0f;
   bool stallRetryUsed = false;
-  chassis.consumeStall();
+  motors.consumeStall();
   float wallAvoidDegrees = 0.0f;
   bool sideReadingsReported = false;
   headingBiasDegrees_ = 0.0f;
   uint32_t lastRangePollMs = advanceStartedMs;
   uint32_t lastControlMs = advanceStartedMs - Control::kAdvanceControlPeriodMs;
-  const float initialDistanceCm = chassis.distanceCm();
+  const float initialDistanceCm = motors.distanceCm();
   float remaining = advance.remainingCm(initialDistanceCm, true, wallCm);
   AdvanceResult result;
   if (advance.done(remaining)) {
@@ -122,9 +122,9 @@ AdvanceResult Robot::advanceTile() {
   }
   bool motionInterrupted = false;
   bool rampTimedOut = false;
-  chassis.setAhead();
-  while (!buttonPressed && chassis.checkEncoderHealth()) {
-    if (chassis.consumeStall()) {
+  motors.setAhead();
+  while (!buttonPressed && motors.checkEncoderHealth()) {
+    if (motors.consumeStall()) {
       if (stallRetryUsed) {
         motionInterrupted = true;
         Serial.println("Advance interrupted: wheels stalled again.");
@@ -135,12 +135,12 @@ AdvanceResult Robot::advanceTile() {
       Serial.println("Wheels stalled; pausing and retrying the advance.");
       stop();
       waitMs(Motion::kStallRetryPauseMs);
-      chassis.setAhead();
+      motors.setAhead();
       continue;
     }
     const uint32_t now = millis();
     if (deadline.expired(now)) {
-      const float travelCm = chassis.distanceCm();
+      const float travelCm = motors.distanceCm();
       if (timeoutRetryUsed || travelCm - travelAtTimeoutCheckCm < Motion::kAdvanceRetryMinProgressCm) {
         result.status = AdvanceStatus::kTimedOut;
         break;
@@ -152,7 +152,7 @@ AdvanceResult Robot::advanceTile() {
       Serial.println("Tile advance timed out; retrying the remaining distance.");
     }
     if (advance.reference() == Reference::kEncoder) {
-      remaining = advance.remainingCm(chassis.distanceCm(), false, wallCm);
+      remaining = advance.remainingCm(motors.distanceCm(), false, wallCm);
       if (advance.done(remaining)) break;
     }
 
@@ -174,8 +174,8 @@ AdvanceResult Robot::advanceTile() {
         motionInterrupted = rampResult != RampResult::kHandled;
         break;
       }
-      if (chassis.health().hasFeedbackOnBothSides() && slope &&
-          chassis.distanceCm() >= encoderTargetCm) {
+      if (motors.health().hasFeedbackOnBothSides() && slope &&
+          motors.distanceCm() >= encoderTargetCm) {
         result.status = AdvanceStatus::kCompleted;
         break;
       }
@@ -227,7 +227,7 @@ AdvanceResult Robot::advanceTile() {
 
       // A front wall that comes into range limits the advance.
       // Not after one tile of encoder travel, which already decides the end of the advance.
-      const float encoderTravelCm = chassis.distanceCm();
+      const float encoderTravelCm = motors.distanceCm();
       bool useLeft = false;
       if (MazeConfig::kAdvanceByWalls && advance.reference() != Reference::kFront && !startsOnSlope &&
           encoderTravelCm < encoderTargetCm &&
@@ -269,7 +269,7 @@ AdvanceResult Robot::advanceTile() {
     }
 
     // One tile of encoder travel ends the advance even if a wall reading disagrees.
-    if (advance.reference() != Reference::kEncoder && chassis.distanceCm() >= encoderTargetCm) {
+    if (advance.reference() != Reference::kEncoder && motors.distanceCm() >= encoderTargetCm) {
       advance.useEncoderReference();
       if (Debug::kDebugMotion) Serial.println("Encoder travel reached one tile; finishing by encoders.");
     }
@@ -280,7 +280,7 @@ AdvanceResult Robot::advanceTile() {
       Serial.println("Wall reference unavailable; using encoders.");
     }
     const float encoderCm = advance.reference() == Reference::kEncoder || !validWall
-                               ? chassis.distanceCm() : 0.0f;
+                               ? motors.distanceCm() : 0.0f;
     remaining = advance.remainingCm(encoderCm, validWall, wallCm);
     if (advance.done(remaining)) break;
     // Straighten for the end of the advance so the robot stops aligned with the grid.
@@ -294,7 +294,7 @@ AdvanceResult Robot::advanceTile() {
   headingBiasDegrees_ = 0.0f;
   const bool onSlope = startsOnSlope || slope;
   slope = false;
-  const float brakeTravelCm = chassis.distanceCm();
+  const float brakeTravelCm = motors.distanceCm();
   stop();
   const char *referenceName = advance.reference() == Reference::kFront ? "front wall" :
                               advance.reference() == Reference::kBack ? "rear wall" :
@@ -311,11 +311,11 @@ AdvanceResult Robot::advanceTile() {
     return result;
   }
   if (result.status == AdvanceStatus::kInterrupted && !motionInterrupted &&
-      !buttonPressed && chassis.health().hasFeedback()) {
+      !buttonPressed && motors.health().hasFeedback()) {
     result.status = advance.completionStatus(remaining, brakeTravelCm);
   }
   if (result.status == AdvanceStatus::kCompleted && !onSlope) waitMs(Motion::kTileBrakeSettleMs);
-  const float settledTravelCm = chassis.distanceCm();
+  const float settledTravelCm = motors.distanceCm();
   if (result.status == AdvanceStatus::kCompleted && !onSlope && !blackTile &&
       settledTravelCm < kTileLength / 2.0f) {
     // A wall or obstacle short of the next tile: report it and return to the start tile.
@@ -329,12 +329,12 @@ AdvanceResult Robot::advanceTile() {
   float wheelTravelCm[MotorID::kCount];
   uint8_t usedEncoderMask = 0;
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) {
-    wheelTravelCm[wheel] = chassis.motor[wheel].getTicks() * Geometry::kCmPerRisingTick;
-    if (!chassis.health().failed(wheel)) usedEncoderMask |= 1u << wheel;
+    wheelTravelCm[wheel] = motors.motor[wheel].getTicks() * Geometry::kCmPerRisingTick;
+    if (!motors.health().failed(wheel)) usedEncoderMask |= 1u << wheel;
   }
   if (result.status != AdvanceStatus::kNoAdvance &&
       result.status != AdvanceStatus::kRampCompleted && !motionInterrupted &&
-      !rampRealignmentPending_ && !blackTile && !buttonPressed && chassis.health().hasFeedback())
+      !rampRealignmentPending_ && !blackTile && !buttonPressed && motors.health().hasFeedback())
     result.blackTileRetreat = handleFloorColor(true);
   if (blackTile) result.status = AdvanceStatus::kBlackTile;
   if (Debug::kDebugMotion &&
@@ -365,7 +365,7 @@ AdvanceResult Robot::advanceTile() {
 
 // Center while stopped before reading walls.
 bool Robot::centerOnTile() {
-  if (buttonPressed || !chassis.health().hasFeedbackOnBothSides()) return false;
+  if (buttonPressed || !motors.health().hasFeedbackOnBothSides()) return false;
   constexpr uint8_t frontSlots[] = {vlxID::frontLeft, vlxID::frontRight};
   constexpr uint8_t backSlots[] = {vlxID::backLeft, vlxID::backRight};
   RangeScan samples[VLX::kSlotCount];
@@ -440,22 +440,22 @@ bool Robot::centerOnTile() {
 bool Robot::moveDistanceCm(float distanceCm, bool forward) {
   if (distanceCm <= 0.0f) return true;
   headingBiasDegrees_ = 0.0f;
-  forward ? chassis.setAhead() : chassis.setBack();
-  chassis.inMotion = true;
+  forward ? motors.setAhead() : motors.setBack();
+  motors.inMotion = true;
   resetTicks();
-  chassis.consumeStall();
+  motors.consumeStall();
   const uint32_t startedMs = millis();
   const uint32_t timeoutMs = Motion::kDistanceMoveMarginMs +
       static_cast<uint32_t>(distanceCm * 1000.0f / Motion::kMinSpeedCmS);
   uint32_t lastControlMs = startedMs - Control::kAdvanceControlPeriodMs;
   bool reachedTarget = false;
-  while (!buttonPressed && chassis.checkEncoderHealth() && millis() - startedMs < timeoutMs) {
-    const float remainingCm = distanceCm - chassis.distanceCm();
+  while (!buttonPressed && motors.checkEncoderHealth() && millis() - startedMs < timeoutMs) {
+    const float remainingCm = distanceCm - motors.distanceCm();
     if (remainingCm <= 0.0f) {
       reachedTarget = true;
       break;
     }
-    if (chassis.consumeStall()) {
+    if (motors.consumeStall()) {
       Serial.println("Short move stopped: wheels stalled.");
       break;
     }

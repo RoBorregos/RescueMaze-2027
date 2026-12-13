@@ -13,7 +13,7 @@ BlackTileRetreatResult Robot::handleFloorColor(bool atEnd) {
     if (Debug::kDebugFloorColor) Serial.println("Black tile detected.");
     BlackTileRetreatResult retreat;
     retreat.status = BlackTileRetreatStatus::kIncomplete;
-    retreat.advancedCm = chassis.distanceCm();
+    retreat.advancedCm = motors.distanceCm();
     const float minimumReturnCm = retreat.advancedCm - MazeConfig::kBlackTileReturnToleranceCm;
     resetTicks();
     const uint32_t retreatStartedMs = millis();
@@ -21,15 +21,15 @@ BlackTileRetreatResult Robot::handleFloorColor(bool atEnd) {
            (retreat.retreatedCm == 0.0f || retreat.retreatedCm < minimumReturnCm) &&
            !buttonPressed &&
            millis() - retreatStartedMs < MazeConfig::kBlackTileRetreatTimeoutMs &&
-           chassis.checkEncoderHealth() && chassis.health().hasFeedbackOnBothSides()) {
-      chassis.setBack();
+           motors.checkEncoderHealth() && motors.health().hasFeedbackOnBothSides()) {
+      motors.setBack();
       const float remainingCm = retreat.advancedCm - retreat.retreatedCm;
       if (!driveStraight(advancePidTarget(remainingCm), false)) break;
-      retreat.retreatedCm = chassis.distanceCm();
+      retreat.retreatedCm = motors.distanceCm();
     }
     stop();
-    retreat.retreatedCm = chassis.distanceCm();
-    if (!buttonPressed && chassis.health().hasFeedbackOnBothSides() &&
+    retreat.retreatedCm = motors.distanceCm();
+    if (!buttonPressed && motors.health().hasFeedbackOnBothSides() &&
         retreat.retreatedCm > 0.0f && retreat.retreatedCm >= minimumReturnCm) {
       retreat.status = BlackTileRetreatStatus::kReturned;
     } else {

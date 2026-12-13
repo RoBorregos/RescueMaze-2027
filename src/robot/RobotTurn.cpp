@@ -38,7 +38,7 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
   if (targetAngle < 0.0f) targetAngle += 360.0f;
 
   int anchorTicks[MotorID::kCount];
-  chassis.readTicks(anchorTicks);
+  motors.readTicks(anchorTicks);
   float anchorHeading = estimatedHeading_;
   uint32_t anchorReportMs = 0;
   bool hasAnchorReport = false;
@@ -55,9 +55,9 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
   uint32_t settleStartedMs = 0;
   uint32_t timeoutMs = Motion::kTurnTimeoutMs;
   // A slow turn may stall briefly while the PID raises PWM; that is not a reason to stop.
-  chassis.consumeStall();
-  while (!buttonPressed && (!deadline || !deadline->expired(millis())) && chassis.checkEncoderHealth()) {
-    chassis.consumeStall();
+  motors.consumeStall();
+  while (!buttonPressed && (!deadline || !deadline->expired(millis())) && motors.checkEncoderHealth()) {
+    motors.consumeStall();
     if (millis() - startedMs >= timeoutMs) {
       const float turnedDegrees = fabsf(remainderf(estimatedHeading_ - headingAtTimeoutCheck, 360.0f));
       if (timeoutRetryUsed || turnedDegrees < Motion::kTurnRetryMinProgressDegrees) {
@@ -77,20 +77,20 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
         hasAnchorReport = true;
         anchorReportMs = reportMs;
         anchorHeading = estimatedHeading_;
-        chassis.readTicks(anchorTicks);
+        motors.readTicks(anchorTicks);
       }
     } else {
       if (feedback == TurnFeedback::kBnoOnly) {
         Serial.println("Turn aborted: BNO heading unavailable.");
         break;
       }
-      if (!chassis.health().hasFeedbackOnBothSides()) {
+      if (!motors.health().hasFeedbackOnBothSides()) {
         Serial.println("Turn aborted: encoder feedback missing on one side.");
         break;
       }
       if (!usingEncoders && Debug::kDebugMotion) Serial.println("BNO unavailable; turning by encoders.");
       usingEncoders = true;
-      estimatedHeading_ = anchorHeading + chassis.encoderTurnDegrees(anchorTicks);
+      estimatedHeading_ = anchorHeading + motors.encoderTurnDegrees(anchorTicks);
     }
     float error = remainderf(targetAngle - estimatedHeading_, 360.0f);
     if (turnDirection == 0 && fabsf(error) >= Motion::kHalfTurnMinDegrees) {
@@ -125,15 +125,15 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
       continue;
     }
     if (direction != turnDirection) {
-      chassis.markTurnSpeedSamples();
-      if (direction > 0) chassis.setRight();
-      else chassis.setLeft();
+      motors.markTurnSpeedSamples();
+      if (direction > 0) motors.setRight();
+      else motors.setLeft();
       turnDirection = direction;
-      chassis.inMotion = true;
+      motors.inMotion = true;
     }
     const float speedCmS = constrain(Motion::kTurnSpeedGain * fabsf(error),
                                      Motion::kMinTurnSpeedCmS, Motion::kTurnSpeedCmS);
-    chassis.pidAllWheels(Control::toWheelPidTicks(speedCmS));
+    motors.pidAllWheels(Control::toWheelPidTicks(speedCmS));
   }
   stop();
   if (!reachedTarget) {

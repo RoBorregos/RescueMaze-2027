@@ -18,7 +18,7 @@ Robot::RampResult Robot::ramp(const MotionDeadline &deadline) {
   };
   if (deadline.expired(millis())) return abortRamp();
   resetTicks();
-  chassis.setAhead();
+  motors.setAhead();
   // Run the ramp control once per kRampPidPeriodMs without blocking; the side correction is held
   // between PID updates instead of dropping to zero.
   uint32_t lastControlMs = millis() - Control::kRampPidPeriodMs;
@@ -32,10 +32,10 @@ Robot::RampResult Robot::ramp(const MotionDeadline &deadline) {
       continue;
     }
     lastControlMs = now;
-    if (!(bno.getOrientationY() > Motion::kSlopeAngleDegrees) || !chassis.checkEncoderHealth()) break;
+    if (!(bno.getOrientationY() > Motion::kSlopeAngleDegrees) || !motors.checkEncoderHealth()) break;
     vlx[vlxID::rightFront].getDistance();
     vlx[vlxID::leftFront].getDistance();
-    if (chassis.health().hasFeedbackOnBothSides() &&
+    if (motors.health().hasFeedbackOnBothSides() &&
         (vlx[vlxID::rightFront].distance < MazeConfig::kRampWallDistanceCm &&
          vlx[vlxID::leftFront].distance < MazeConfig::kRampWallDistanceCm) &&
         (vlx[vlxID::rightFront].distance < MazeConfig::kLateralClearanceCm || vlx[vlxID::leftFront].distance < MazeConfig::kLateralClearanceCm)) {
@@ -44,10 +44,10 @@ Robot::RampResult Robot::ramp(const MotionDeadline &deadline) {
               0, (vlx[vlxID::rightFront].distance - vlx[vlxID::leftFront].distance), output)) {
         error = constrain(output, -Control::kRampUpCorrectionMax, Control::kRampUpCorrectionMax);
       }
-      chassis.pidWheel(Control::kRampUpSpeedTicks - error, MotorID::kFrontLeft);
-      chassis.pidWheel(Control::kRampUpSpeedTicks - error, MotorID::kBackLeft);
-      chassis.pidWheel(Control::kRampUpSpeedTicks + error, MotorID::kFrontRight);
-      chassis.pidWheel(Control::kRampUpSpeedTicks + error, MotorID::kBackRight);
+      motors.pidWheel(Control::kRampUpSpeedTicks - error, MotorID::kFrontLeft);
+      motors.pidWheel(Control::kRampUpSpeedTicks - error, MotorID::kBackLeft);
+      motors.pidWheel(Control::kRampUpSpeedTicks + error, MotorID::kFrontRight);
+      motors.pidWheel(Control::kRampUpSpeedTicks + error, MotorID::kBackRight);
     } else {
       // Without both side walls, drop the held correction and restart the side PID.
       error = 0.0f;
@@ -68,10 +68,10 @@ Robot::RampResult Robot::ramp(const MotionDeadline &deadline) {
       continue;
     }
     lastControlMs = now;
-    if (!(bno.getOrientationY() < -Motion::kSlopeAngleDegrees) || !chassis.checkEncoderHealth()) break;
+    if (!(bno.getOrientationY() < -Motion::kSlopeAngleDegrees) || !motors.checkEncoderHealth()) break;
     vlx[vlxID::rightFront].getDistance();
     vlx[vlxID::leftFront].getDistance();
-    if (chassis.health().hasFeedbackOnBothSides() &&
+    if (motors.health().hasFeedbackOnBothSides() &&
         (vlx[vlxID::rightFront].distance < MazeConfig::kRampWallDistanceCm &&
          vlx[vlxID::leftFront].distance < MazeConfig::kRampWallDistanceCm) &&
         (vlx[vlxID::rightFront].distance < MazeConfig::kLateralClearanceCm || vlx[vlxID::leftFront].distance < MazeConfig::kLateralClearanceCm)) {
@@ -80,10 +80,10 @@ Robot::RampResult Robot::ramp(const MotionDeadline &deadline) {
               0, (vlx[vlxID::rightFront].distance - vlx[vlxID::leftFront].distance), output)) {
         error = constrain(output, -Control::kRampDownCorrectionMax, Control::kRampDownCorrectionMax);
       }
-      chassis.pidWheel(Control::kRampDownSpeedTicks - error, MotorID::kFrontLeft);
-      chassis.pidWheel(Control::kRampDownSpeedTicks - error, MotorID::kBackLeft);
-      chassis.pidWheel(Control::kRampDownSpeedTicks + error, MotorID::kFrontRight);
-      chassis.pidWheel(Control::kRampDownSpeedTicks + error, MotorID::kBackRight);
+      motors.pidWheel(Control::kRampDownSpeedTicks - error, MotorID::kFrontLeft);
+      motors.pidWheel(Control::kRampDownSpeedTicks - error, MotorID::kBackLeft);
+      motors.pidWheel(Control::kRampDownSpeedTicks + error, MotorID::kFrontRight);
+      motors.pidWheel(Control::kRampDownSpeedTicks + error, MotorID::kBackRight);
     } else {
       error = 0.0f;
       rampDownPID.reset();
@@ -92,10 +92,10 @@ Robot::RampResult Robot::ramp(const MotionDeadline &deadline) {
     rampState = RampState::kDown;
   }
   if (deadline.expired(millis()) || buttonPressed ||
-      !isfinite(bno.getOrientationY()) || !chassis.health().hasFeedback()) {
+      !isfinite(bno.getOrientationY()) || !motors.health().hasFeedback()) {
     return abortRamp();
   }
-  const double traveledTicks = chassis.averageTicks();
+  const double traveledTicks = motors.averageTicks();
   uint8_t exitDistanceCm = 0;
   if (rampState == RampState::kUp && traveledTicks > kTicksPerTile) {
     exitDistanceCm = kTileLength / Motion::kRampUpExitDistanceDivisor;
@@ -107,7 +107,7 @@ Robot::RampResult Robot::ramp(const MotionDeadline &deadline) {
     if (!moveDistance(exitDistanceCm, true, &deadline)) return abortRamp();
     const float exitHeading = targetAngle;
     bool aligned = rotate(exitHeading, TurnFeedback::kAutomatic, &deadline);
-    if (!aligned && !buttonPressed && !deadline.expired(millis()) && chassis.health().hasFeedback()) {
+    if (!aligned && !buttonPressed && !deadline.expired(millis()) && motors.health().hasFeedback()) {
       if (Debug::kDebugMotion) Serial.println("Retrying ramp exit alignment.");
       const uint32_t remainingMs = deadline.remainingMs(millis());
       waitMs(remainingMs < Motion::kRampAlignmentRetryDelayMs ? remainingMs : Motion::kRampAlignmentRetryDelayMs);

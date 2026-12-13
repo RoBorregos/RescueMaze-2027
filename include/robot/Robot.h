@@ -1,6 +1,6 @@
 #pragma once
 #include "hardware/BNO.h"
-#include "robot/Chassis.h"
+#include "robot/Motors.h"
 #include "robot/TileAdvance.h"
 #include "util/PID.h"
 #include "config.h"
@@ -80,7 +80,7 @@ private:
   bool waitMs(uint32_t durationMs);
 
 public:
-  Chassis chassis;
+  Motors motors;
   BNO bno;
   TCS tcs;
   VLX vlx[VLX::kSlotCount];

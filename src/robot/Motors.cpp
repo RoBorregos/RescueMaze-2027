@@ -1,4 +1,4 @@
-#include "robot/Chassis.h"
+#include "robot/Motors.h"
 #include "Pins_ID.h"
 
 namespace {
@@ -9,7 +9,7 @@ const char *wheelName(uint8_t wheel) {
 }
 } // namespace
 
-void Chassis::setup() {
+void Motors::setup() {
   for (uint8_t i = 0; i < MotorID::kCount; i++) {
     motor[i].initialize(Pins::digitalOne[i], Pins::digitalTwo[i], Pins::pwmPin[i], i);
     wheelPid_[i].changeConstants(Control::kWheelKp, Control::kWheelKi, Control::kWheelKd,
@@ -17,7 +17,7 @@ void Chassis::setup() {
   }
 }
 
-bool Chassis::checkEncoderHealth() {
+bool Motors::checkEncoderHealth() {
   uint32_t ticks[MotorID::kCount];
   uint16_t pwm[MotorID::kCount];
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) {
@@ -45,13 +45,13 @@ bool Chassis::checkEncoderHealth() {
   return false;
 }
 
-bool Chassis::consumeStall() {
+bool Motors::consumeStall() {
   const bool stalled = stallDetected_;
   stallDetected_ = false;
   return stalled;
 }
 
-void Chassis::pidWheel(float targetSpeed, uint8_t i, bool turning) {
+void Motors::pidWheel(float targetSpeed, uint8_t i, bool turning) {
   if (!checkEncoderHealth()) return;
   const uint8_t partner = EncoderHealth::partner(i);
   if (health_.failed(i)) {
@@ -93,14 +93,14 @@ void Chassis::pidWheel(float targetSpeed, uint8_t i, bool turning) {
   }
 }
 
-void Chassis::pidAllWheels(float targetSpeed) {
+void Motors::pidAllWheels(float targetSpeed) {
   for (uint8_t i = 0; i < 4; i++) {
     pidWheel(targetSpeed, i, true);
     if (!health_.hasFeedback()) break;
   }
 }
 
-void Chassis::setSpeed(uint16_t speed) {
+void Motors::setSpeed(uint16_t speed) {
   if (speed != 0 && !checkEncoderHealth()) return;
   for (uint8_t i = 0; i < 4; i++) {
     motor[i].setSpeed(speed);
@@ -108,34 +108,34 @@ void Chassis::setSpeed(uint16_t speed) {
   }
 }
 
-void Chassis::setAhead() {
+void Motors::setAhead() {
   for (int i = 0; i < 4; i++) {
     motor[i].ahead();
   }
   inMotion = true;
 }
 
-void Chassis::setBack() {
+void Motors::setBack() {
   for (int i = 0; i < 4; i++) {
     motor[i].back();
   }
 }
 
-void Chassis::setRight() {
+void Motors::setRight() {
   motor[MotorID::kBackLeft].ahead();
   motor[MotorID::kBackRight].back();
   motor[MotorID::kFrontLeft].ahead();
   motor[MotorID::kFrontRight].back();
 }
 
-void Chassis::setLeft() {
+void Motors::setLeft() {
   motor[MotorID::kBackLeft].back();
   motor[MotorID::kBackRight].ahead();
   motor[MotorID::kFrontLeft].back();
   motor[MotorID::kFrontRight].ahead();
 }
 
-void Chassis::stop() {
+void Motors::stop() {
   for (uint8_t i = 0; i < 4; i++) {
     motor[i].stop();
     wheelPid_[i].reset();
@@ -146,13 +146,13 @@ void Chassis::stop() {
 }
 
 // Wheel feedback
-void Chassis::resetTicks() {
+void Motors::resetTicks() {
   for (uint8_t i = 0; i < 4; i++) {
     motor[i].resetTicks();
   }
 }
 
-double Chassis::averageTicks() {
+double Motors::averageTicks() {
   checkEncoderHealth();
   int counts[MotorID::kCount];
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
@@ -163,11 +163,11 @@ double Chassis::averageTicks() {
   return max(health_.leftAverage(counts), health_.rightAverage(counts));
 }
 
-float Chassis::distanceCm() {
+float Motors::distanceCm() {
   return averageTicks() * Geometry::kCmPerRisingTick;
 }
 
-float Chassis::encoderTurnDegrees(const int *startTicks) {
+float Motors::encoderTurnDegrees(const int *startTicks) {
   int ticks[MotorID::kCount];
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
     ticks[wheel] = motor[wheel].getTicks() - startTicks[wheel];
@@ -177,12 +177,12 @@ float Chassis::encoderTurnDegrees(const int *startTicks) {
   return Motion::scaleEncoderTurn(degrees);
 }
 
-void Chassis::markTurnSpeedSamples() {
+void Motors::markTurnSpeedSamples() {
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) {
     motor[wheel].getTicksSpeed(&turnSpeedSampleMs_[wheel]);
   }
 }
 
-void Chassis::readTicks(int (&ticks)[MotorID::kCount]) {
+void Motors::readTicks(int (&ticks)[MotorID::kCount]) {
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) ticks[wheel] = motor[wheel].getTicks();
 }
