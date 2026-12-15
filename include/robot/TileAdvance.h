@@ -2,8 +2,17 @@
 
 #include "config.h"
 
-// kBlocked: a wall or obstacle stopped the robot before half a tile, and it returned to the start tile.
-enum class AdvanceStatus { kInterrupted, kCompleted, kBlackTile, kTimedOut, kNoAdvance, kRampCompleted, kBlocked };
+// kBlocked: a wall or obstacle stopped the robot before half a tile, and it returned to the start
+// tile.
+enum class AdvanceStatus {
+  kInterrupted,
+  kCompleted,
+  kBlackTile,
+  kTimedOut,
+  kNoAdvance,
+  kRampCompleted,
+  kBlocked
+};
 
 class TileAdvance {
 public:
@@ -24,20 +33,24 @@ public:
     if (reference_ != Reference::kEncoder && !validWall) {
       reference_ = Reference::kEncoder;
     }
-    if (reference_ == Reference::kEncoder) return encoderTargetCm_ - encoderCm;
-    const float wallRemaining = reference_ == Reference::kFront ?
-        wallCm - targetCm_ : targetCm_ - wallCm;
+    if (reference_ == Reference::kEncoder)
+      return encoderTargetCm_ - encoderCm;
+    const float wallRemaining =
+        reference_ == Reference::kFront ? wallCm - targetCm_ : targetCm_ - wallCm;
     return wallRemaining;
   }
 
   bool done(float remaining) const {
-    if (reference_ == Reference::kEncoder) return remaining <= Motion::kEncoderStopToleranceCm;
+    if (reference_ == Reference::kEncoder)
+      return remaining <= Motion::kEncoderStopToleranceCm;
     return remaining <= MazeConfig::kCenterToleranceMm / 10.0f;
   }
 
   AdvanceStatus completionStatus(float remainingCm, float traveledCm) const {
-    if (!done(remainingCm)) return AdvanceStatus::kInterrupted;
-    if (traveledCm <= 0.0f) return AdvanceStatus::kNoAdvance;
+    if (!done(remainingCm))
+      return AdvanceStatus::kInterrupted;
+    if (traveledCm <= 0.0f)
+      return AdvanceStatus::kNoAdvance;
     return AdvanceStatus::kCompleted;
   }
 

@@ -8,8 +8,8 @@
 
 // Wheel speed target in PID ticks for a move with remainingCm left: slows down near the end.
 inline float advancePidTarget(float remainingCm) {
-  return Control::toWheelPidTicks(constrain(Motion::kDecelGain * remainingCm,
-                                           Motion::kMinSpeedCmS, MazeConfig::kTravelSpeedCmS));
+  return Control::toWheelPidTicks(constrain(Motion::kDecelGain * remainingCm, Motion::kMinSpeedCmS,
+                                            MazeConfig::kTravelSpeedCmS));
 }
 
 // The four wheels: direction, per-wheel speed PID, encoder health and travelled distance.

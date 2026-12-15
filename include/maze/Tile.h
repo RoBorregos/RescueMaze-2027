@@ -14,9 +14,9 @@ constexpr uint8_t kCheckpointBit = 7;
 
 constexpr uint8_t kNumberOfDirections = 4;
 
-constexpr uint8_t kWallTileWeight = 100;  // max weight
+constexpr uint8_t kWallTileWeight = 100;                         // max weight
 constexpr uint8_t kBlackTileWeight = MazeConfig::kBlackTileCost; // no pass
-constexpr uint8_t kWhiteTileWeight = MazeConfig::kWhiteTileCost;   // min weight
+constexpr uint8_t kWhiteTileWeight = MazeConfig::kWhiteTileCost; // min weight
 constexpr uint8_t kBlueTileWeight = MazeConfig::kBlueTileCost;
 constexpr uint8_t kRampWeight = MazeConfig::kRampTileCost;
 
@@ -34,8 +34,7 @@ public:
   bool blueFloor = false;
   Tile();
   Tile(const coord &position);
-  void addAdjacentTile(const TileDirection direction, Tile *tile,
-                       const bool wall, const bool blue);
+  void addAdjacentTile(const TileDirection direction, Tile *tile, const bool wall, const bool blue);
   void setWall(const TileDirection direction, const bool wall);
   bool hasWall(const TileDirection direction) const;
   bool hasVictim() const;

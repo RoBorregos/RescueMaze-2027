@@ -1,8 +1,7 @@
 #include "hardware/motor.h"
 #include "config.h"
 
-void Motor::initialize(uint8_t in_1, uint8_t in_2, uint8_t en,
-                      uint8_t numMotor) {
+void Motor::initialize(uint8_t in_1, uint8_t in_2, uint8_t en, uint8_t numMotor) {
   in1 = in_1;
   in2 = in_2;
   enable = en;
@@ -19,8 +18,7 @@ void Motor::initialize(uint8_t in_1, uint8_t in_2, uint8_t en,
   resetTicks();
 }
 
-Motor::Motor() {
-}
+Motor::Motor() {}
 void Motor::updateTicks() {
   ++totalEncoderTicks_;
   // Channel A is high here, so channel B high is positive before inversion.
@@ -60,10 +58,11 @@ float Motor::getTicksSpeed(uint32_t *sampleMs) {
   if (elapsed >= Control::kEncoderSpeedWindowMs) {
     const int currentTicks = ticks;
     ticksSpeed = (currentTicks - speedSampleTicks_) *
-                static_cast<float>(Control::kEncoderSpeedWindowMs) / elapsed;
+                 static_cast<float>(Control::kEncoderSpeedWindowMs) / elapsed;
     speedSampleTicks_ = currentTicks;
     speedSampleMs_ = now;
   }
-  if (sampleMs) *sampleMs = speedSampleMs_;
+  if (sampleMs)
+    *sampleMs = speedSampleMs_;
   return ticksSpeed;
 }

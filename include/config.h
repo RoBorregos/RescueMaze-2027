@@ -12,7 +12,7 @@ constexpr uint32_t kButtonConfirmMs = 50;
 constexpr uint32_t kRebootHoldMs = 500;
 // Wait for the system reset to take effect.
 constexpr uint32_t kRebootWaitMs = 500;
-}
+} // namespace Comms
 
 namespace Debug {
 // Default for the routine diagnostics below. Override a category to isolate its logs.
@@ -27,13 +27,13 @@ constexpr bool kDebugFloorColor = kEnabled;
 constexpr bool kDebugNavigation = true;
 // PID telemetry can print on every control cycle.
 constexpr bool kDebugPid = false;
-}
+} // namespace Debug
 
 namespace Startup {
 // Settle after sensor and motor setup, then take the BNO heading reference.
 constexpr uint32_t kSettleMs = 1000;
 constexpr uint32_t kSettlePollMs = 10;
-}
+} // namespace Startup
 
 namespace Geometry {
 constexpr float kPi = 3.14159265f;
@@ -41,7 +41,7 @@ constexpr float kWheelDiameterCm = 4.7f;
 constexpr float kTrackWidthCm = 15.0f;
 
 constexpr float kEncoderTicksPerMotorRev = 22.0f;
-constexpr float kGearRatio = 30.0f;  // Motor revolutions per wheel revolution.
+constexpr float kGearRatio = 30.0f; // Motor revolutions per wheel revolution.
 
 constexpr float kTicksPerWheelRev = kEncoderTicksPerMotorRev * kGearRatio;
 // Apply the existing distance correction to the counts from channel A rising edges.
@@ -49,7 +49,7 @@ constexpr float kRisingTickDistanceScale = 0.94891377f;
 constexpr float kCmPerRisingTick =
     (kPi * kWheelDiameterCm / kTicksPerWheelRev) * kRisingTickDistanceScale;
 constexpr float kTileSizeCm = 30.0f;
-}
+} // namespace Geometry
 
 namespace EncoderConfig {
 // Judge progress only while a wheel is receiving meaningful power.
@@ -64,7 +64,7 @@ constexpr uint8_t kSideLossWindows = 2;
 
 namespace Control {
 constexpr float kPwmMax = 255.0f;
-constexpr float kPwmFrequencyHz = 20000.0f;  // High frequency reduces audible motor whine.
+constexpr float kPwmFrequencyHz = 20000.0f; // High frequency reduces audible motor whine.
 
 // Wheel PID and speed sampling.
 constexpr uint32_t kWheelPidPeriodMs = 20;
@@ -72,7 +72,7 @@ constexpr uint32_t kAdvanceControlPeriodMs = 10;
 constexpr uint32_t kEncoderSpeedWindowMs = 40;
 constexpr float kTurnPwmStepMax = 10.0f;
 constexpr float toWheelPidTicks(float speedCmS) {
-    return speedCmS * (kEncoderSpeedWindowMs / 1000.0f) / Geometry::kCmPerRisingTick;
+  return speedCmS * (kEncoderSpeedWindowMs / 1000.0f) / Geometry::kCmPerRisingTick;
 }
 constexpr float kWheelKp = 1.0f;
 constexpr float kWheelKi = 0.0f;
@@ -95,7 +95,7 @@ constexpr float kRampDownKi = 0.0f;
 constexpr float kRampDownKd = 0.03f;
 constexpr int kMinForwardPwm = 70;
 constexpr int kMaxForwardPwm = 180;
-}
+} // namespace Control
 
 namespace Motion {
 constexpr float kTurnSpeedCmS = 8.0f;
@@ -105,7 +105,7 @@ constexpr float kEncoderTurnToleranceDegrees = 2.0f;
 constexpr float kEncoderRightTurnScale = 0.65f;
 constexpr float kEncoderLeftTurnScale = 0.85f;
 constexpr float scaleEncoderTurn(float degrees) {
-    return degrees * (degrees < 0.0f ? kEncoderLeftTurnScale : kEncoderRightTurnScale);
+  return degrees * (degrees < 0.0f ? kEncoderLeftTurnScale : kEncoderRightTurnScale);
 }
 constexpr int kNoEncoderMinPwm = 55;
 constexpr int kNoEncoderMaxPwm = 100;
@@ -136,14 +136,14 @@ constexpr float kSlopeAngleDegrees = 7.0f;
 constexpr float kStartOnSlopeAngleDegrees = 15.0f;
 constexpr float kCheckpointAngleToleranceDegrees = 10.0f;
 constexpr float kMinSpeedCmS = 5.0f;
-constexpr float kDecelGain = 3.0f;  // Speed = gain * remaining cm, slows near the goal
+constexpr float kDecelGain = 3.0f; // Speed = gain * remaining cm, slows near the goal
 constexpr uint32_t kTileAdvanceTimeoutMs = 8000;
 // Encoder stop tolerance: brake this close to the target so coasting does not overshoot it.
 constexpr float kEncoderStopToleranceCm = 0.3f;
 constexpr uint32_t kTileBrakeSettleMs = 150;
 constexpr uint32_t kRampTimeoutMs = 12000;
 constexpr uint32_t kDistanceMoveMarginMs = 2000;
-}
+} // namespace Motion
 
 namespace MazeConfig {
 constexpr uint8_t kWhiteTileCost = 1;
@@ -197,7 +197,7 @@ constexpr uint32_t kFloorColorSampleMs = 50;
 constexpr uint32_t kBlackTileRetreatTimeoutMs = 4000;
 constexpr float kBlackTileReturnToleranceCm = 1.0f;
 constexpr uint32_t kBlueTileWaitMs = 5500;
-}
+} // namespace MazeConfig
 
 namespace BnoConfig {
 constexpr uint8_t kAddresses[] = {0x4A, 0x4B};
@@ -207,12 +207,12 @@ constexpr uint32_t kSetupTimeoutMs = 1000;
 constexpr uint32_t kReportPeriodUs = 10000;
 // Poll period while waiting for the first report at setup.
 constexpr uint32_t kSetupPollMs = 2;
-}
+} // namespace BnoConfig
 
 namespace VlxConfig {
 constexpr uint8_t kStartupAttempts = 2;
 constexpr uint32_t kStartupRetryMs = 100;
-constexpr uint16_t kRangePeriodMs = 40;  // The timing budget is 33 ms.
+constexpr uint16_t kRangePeriodMs = 40; // The timing budget is 33 ms.
 constexpr uint32_t kRangeFreshnessMs = 2 * kRangePeriodMs;
 constexpr float kOutOfRangeCm = 819.0f;
 // Wait after writing a new I2C address, before checking it.
@@ -223,7 +223,7 @@ constexpr uint32_t kSoftResetHoldMs = 2;
 constexpr uint32_t kBootMs = 15;
 // Settle after pulling every XSHUT low, before sweeping the bus.
 constexpr uint32_t kShutdownSettleMs = 10;
-}
+} // namespace VlxConfig
 
 namespace KitConfig {
 constexpr uint8_t kHarmedKits = 2;
@@ -239,7 +239,7 @@ constexpr uint32_t kServoSettleMs = 200;
 constexpr uint32_t kWiggleStepMs = 40;
 constexpr uint8_t kVictimBlinkCycles = 5;
 constexpr uint32_t kVictimBlinkMs = 500;
-}
+} // namespace KitConfig
 
 namespace TcsConfig {
 constexpr uint8_t kRegEnable = 0x00;
@@ -266,4 +266,4 @@ constexpr uint32_t kBlueRatioTolerancePermille = 12;
 constexpr uint32_t kBlueMinimumClearPercent = 50;
 // Calibration is rejected when two references are closer than this (squared RGB distance).
 constexpr uint32_t kMinReferenceDistanceSquared = 16 * 16;
-}
+} // namespace TcsConfig

@@ -5,47 +5,47 @@
 enum class FloorTile { kUnknown, kBlack, kBlue, kCheckpoint, kWhite };
 
 struct FloorSample {
-    uint16_t clear, red, green, blue;
-    bool usableForCalibration() const;
+  uint16_t clear, red, green, blue;
+  bool usableForCalibration() const;
 };
 
 struct FloorCalibration {
-    static constexpr uint8_t kTileCount = 3;
-    FloorSample samples[kTileCount];
+  static constexpr uint8_t kTileCount = 3;
+  FloorSample samples[kTileCount];
 
-    bool valid() const;
-    FloorTile classify(const FloorSample &sample) const;
-    const FloorSample &referenceAt(uint8_t index) const;
+  bool valid() const;
+  FloorTile classify(const FloorSample &sample) const;
+  const FloorSample &referenceAt(uint8_t index) const;
 };
 
 class FloorColor {
 public:
-    bool begin();
-    bool read(FloorSample &sample);
-    FloorTile classify(const FloorSample &sample) const;
-    bool saveCalibration(const FloorCalibration &profile);
-    FloorCalibration calibrationProfile() const { return calibration; }
-    bool hasSavedCalibration() const { return hasProfile; }
+  bool begin();
+  bool read(FloorSample &sample);
+  FloorTile classify(const FloorSample &sample) const;
+  bool saveCalibration(const FloorCalibration &profile);
+  FloorCalibration calibrationProfile() const { return calibration; }
+  bool hasSavedCalibration() const { return hasProfile; }
 
 private:
-    FloorCalibration calibration{};
-    bool hasProfile = false;
+  FloorCalibration calibration{};
+  bool hasProfile = false;
 };
 
 class TCS {
 public:
-    bool init();
-    bool isReady() const { return ready_; }
-    bool updateRGBC();
-    FloorTile readTile();
+  bool init();
+  bool isReady() const { return ready_; }
+  bool updateRGBC();
+  FloorTile readTile();
 
-    float red_ = 0;
-    float green_ = 0;
-    float blue_ = 0;
-    float clear_ = 0;
+  float red_ = 0;
+  float green_ = 0;
+  float blue_ = 0;
+  float clear_ = 0;
 
 private:
-    FloorColor sensor_;
-    FloorSample sample_{};
-    bool ready_ = false;
+  FloorColor sensor_;
+  FloorSample sample_{};
+  bool ready_ = false;
 };

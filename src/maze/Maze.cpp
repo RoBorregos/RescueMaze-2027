@@ -5,8 +5,8 @@
 
 coord startCoord = {kBaseCoord, kBaseCoord, kBaseCoord};
 coord robotCoord = {kBaseCoord, kBaseCoord, kBaseCoord};
-TileDirection directions[4] = {TileDirection::kLeft, TileDirection::kDown,
-                               TileDirection::kRight, TileDirection::kUp};
+TileDirection directions[4] = {TileDirection::kLeft, TileDirection::kDown, TileDirection::kRight,
+                               TileDirection::kUp};
 coord checkpointCoord = {kBaseCoord, kBaseCoord, kBaseCoord};
 int robotOrientation = 0;
 
@@ -19,11 +19,16 @@ void MazeDebug(const char *message) {
 
 const char *directionName(TileDirection direction) {
   switch (direction) {
-  case TileDirection::kUp: return "up";
-  case TileDirection::kRight: return "right";
-  case TileDirection::kDown: return "down";
-  case TileDirection::kLeft: return "left";
-  default: return "none";
+  case TileDirection::kUp:
+    return "up";
+  case TileDirection::kRight:
+    return "right";
+  case TileDirection::kDown:
+    return "down";
+  case TileDirection::kLeft:
+    return "left";
+  default:
+    return "none";
   }
 }
 
@@ -47,8 +52,7 @@ void setWallBetween(Tile &from, Tile &to, uint8_t side) {
   from.setWall(static_cast<TileDirection>(side), true);
   from.weights_[side] = kWallTileWeight;
   // Do not overwrite an unrelated reverse edge at a ramp.
-  if (to.adjacentTiles_[reverse] == nullptr ||
-      to.adjacentTiles_[reverse] == &from ||
+  if (to.adjacentTiles_[reverse] == nullptr || to.adjacentTiles_[reverse] == &from ||
       to.adjacentTiles_[reverse] == &to) {
     to.setWall(static_cast<TileDirection>(reverse), true);
     to.weights_[reverse] = kWallTileWeight;
@@ -60,10 +64,12 @@ void markBlueTile(Tile &blue) {
   blue.blueFloor = true;
   for (uint8_t side = 0; side < kNumberOfDirections; ++side) {
     Tile *neighbor = blue.adjacentTiles_[side];
-    if (neighbor == nullptr || neighbor == &blue) continue;
+    if (neighbor == nullptr || neighbor == &blue)
+      continue;
     const uint8_t reverse = (side + 2) % kNumberOfDirections;
     // Only plain edges: walls, black tiles and ramps keep their own weight.
-    if (neighbor->adjacentTiles_[reverse] == &blue && neighbor->weights_[reverse] == kWhiteTileWeight) {
+    if (neighbor->adjacentTiles_[reverse] == &blue &&
+        neighbor->weights_[reverse] == kWhiteTileWeight) {
       neighbor->weights_[reverse] = kBlueTileWeight;
     }
   }
@@ -79,30 +85,39 @@ Maze::MoveResult Maze::stopWithUncertainPosition(const char *message) {
   return MoveResult::kInterrupted;
 }
 
-Maze::MoveResult Maze::followStep(Tile &from, Tile &to,
-                                  arrCustom<coord> &tilesMap, arrCustom<Tile> &tiles) {
+Maze::MoveResult Maze::followStep(Tile &from, Tile &to, arrCustom<coord> &tilesMap,
+                                  arrCustom<Tile> &tiles) {
   const coord &next = to.position_;
   const int dx = int(next.x) - int(robotCoord.x);
   const int dy = int(next.y) - int(robotCoord.y);
   TileDirection direction = TileDirection::kNone;
-  if (dx == 1 && dy == 0) direction = TileDirection::kRight;
-  if (dx == -1 && dy == 0) direction = TileDirection::kLeft;
-  if (dx == 0 && dy == 1) direction = TileDirection::kUp;
-  if (dx == 0 && dy == -1) direction = TileDirection::kDown;
-  if (direction == TileDirection::kNone) return MoveResult::kUnknown;
+  if (dx == 1 && dy == 0)
+    direction = TileDirection::kRight;
+  if (dx == -1 && dy == 0)
+    direction = TileDirection::kLeft;
+  if (dx == 0 && dy == 1)
+    direction = TileDirection::kUp;
+  if (dx == 0 && dy == -1)
+    direction = TileDirection::kDown;
+  if (direction == TileDirection::kNone)
+    return MoveResult::kUnknown;
 
   const uint8_t side = static_cast<uint8_t>(direction);
-  if (from.adjacentTiles_[side] != &to) return MoveResult::kUnknown;
+  if (from.adjacentTiles_[side] != &to)
+    return MoveResult::kUnknown;
   const int heading = side * 90;
-  if (robot.buttonPressed) return MoveResult::kInterrupted;
+  if (robot.buttonPressed)
+    return MoveResult::kInterrupted;
   // In a dead end (walls on every other side) turn 180 degrees at once; elsewhere keep two turns.
   bool deadEnd = true;
   for (const TileDirection other : directions) {
-    if (other != direction && !from.hasWall(other)) deadEnd = false;
+    if (other != direction && !from.hasWall(other))
+      deadEnd = false;
   }
   if ((heading + 180) % 360 == robotOrientation && !deadEnd) {
     if (!robot.rotate(heading % 180 == 0 ? 90 : 180)) {
-      if (robot.buttonPressed) return MoveResult::kInterrupted;
+      if (robot.buttonPressed)
+        return MoveResult::kInterrupted;
       return stopWithUncertainPosition("Stopped: intermediate turn failed.");
     }
   }
@@ -110,15 +125,18 @@ Maze::MoveResult Maze::followStep(Tile &from, Tile &to,
     // Going straight: no turn in place. The advance corrects the heading while it drives.
     robot.holdHeading(heading);
   } else if (!robot.rotate(heading)) {
-    if (robot.buttonPressed) return MoveResult::kInterrupted;
+    if (robot.buttonPressed)
+      return MoveResult::kInterrupted;
     return stopWithUncertainPosition("Stopped: turn failed.");
   }
-  if (robot.buttonPressed) return MoveResult::kInterrupted;
+  if (robot.buttonPressed)
+    return MoveResult::kInterrupted;
   robotOrientation = heading;
 
   // Recheck the planned edge with the front sensors while still on this tile.
   const WallReading reading = robot.readWall(side);
-  if (robot.buttonPressed) return MoveResult::kInterrupted;
+  if (robot.buttonPressed)
+    return MoveResult::kInterrupted;
   if (reading == WallReading::kUnknown) {
     MazeDebug("Front reading unknown; deferring this exit.");
     return MoveResult::kUnknown;
@@ -131,8 +149,10 @@ Maze::MoveResult Maze::followStep(Tile &from, Tile &to,
 
   MazeDebugCoord("Next tile", next);
   const AdvanceResult advance = robot.advanceTile();
-  if (robot.buttonPressed) return MoveResult::kInterrupted;
-  if (advance.status == AdvanceStatus::kNoAdvance) return MoveResult::kUnknown;
+  if (robot.buttonPressed)
+    return MoveResult::kInterrupted;
+  if (advance.status == AdvanceStatus::kNoAdvance)
+    return MoveResult::kUnknown;
   if (advance.status == AdvanceStatus::kBlocked) {
     // The robot returned to the start tile; record the obstacle as a wall.
     setWallBetween(from, to, side);
@@ -192,7 +212,8 @@ Maze::MoveResult Maze::followStep(Tile &from, Tile &to,
   }
   if (robot.blueTile) {
     markBlueTile(to);
-    if (from.weights_[side] == kWhiteTileWeight) from.weights_[side] = kBlueTileWeight;
+    if (from.weights_[side] == kWhiteTileWeight)
+      from.weights_[side] = kBlueTileWeight;
     robot.blueTile = false;
   }
   if (robot.checkpoint) {
@@ -215,7 +236,8 @@ uint8_t Maze::nextPathStep(uint8_t start, uint8_t goal, const uint8_t *deferred,
     distance[index] = INT_MAX;
     previous[index] = kMaxInt;
   }
-  if (start >= count || goal >= count || start == goal) return kMaxInt;
+  if (start >= count || goal >= count || start == goal)
+    return kMaxInt;
   distance[start] = 0;
 
   while (!robot.buttonPressed) {
@@ -227,12 +249,14 @@ uint8_t Maze::nextPathStep(uint8_t start, uint8_t goal, const uint8_t *deferred,
         minDistance = distance[index];
       }
     }
-    if (current == kMaxInt) return kMaxInt;
+    if (current == kMaxInt)
+      return kMaxInt;
     if (current == goal) {
       uint8_t step = goal;
       while (previous[step] != start) {
         step = previous[step];
-        if (step == kMaxInt) return kMaxInt;
+        if (step == kMaxInt)
+          return kMaxInt;
       }
       return step;
     }
@@ -241,12 +265,16 @@ uint8_t Maze::nextPathStep(uint8_t start, uint8_t goal, const uint8_t *deferred,
     const Tile &tile = tiles.getValue(current);
     for (const TileDirection direction : directions) {
       const uint8_t side = static_cast<uint8_t>(direction);
-      if (tile.hasWall(direction) || (deferred[current] & (1u << side))) continue;
+      if (tile.hasWall(direction) || (deferred[current] & (1u << side)))
+        continue;
       const Tile *adjacent = tile.adjacentTiles_[side];
-      if (adjacent == nullptr || adjacent->hasBlackTile()) continue;
+      if (adjacent == nullptr || adjacent->hasBlackTile())
+        continue;
       const uint8_t candidate = tilesMap.getIndex(adjacent->position_);
-      if (candidate >= count || explored[candidate]) continue;
-      if (candidate != goal && visitedMap.getIndex(adjacent->position_) == kMaxInt) continue;
+      if (candidate >= count || explored[candidate])
+        continue;
+      if (candidate != goal && visitedMap.getIndex(adjacent->position_) == kMaxInt)
+        continue;
       const int weight = minDistance + tile.weights_[side];
       if (weight < distance[candidate]) {
         distance[candidate] = weight;
@@ -258,32 +286,35 @@ uint8_t Maze::nextPathStep(uint8_t start, uint8_t goal, const uint8_t *deferred,
 }
 
 Maze::RouteResult Maze::dijkstra(const coord &goal, arrCustom<coord> &tilesMap,
-                    arrCustom<Tile> &tiles, arrCustom<coord> &visitedMap) {
+                                 arrCustom<Tile> &tiles, arrCustom<coord> &visitedMap) {
   // An inconclusive edge is excluded only for this goal, not added as a wall.
   uint8_t deferred[kMaxInt] = {};
   while (!robot.buttonPressed && robotCoord != goal) {
     const uint8_t start = tilesMap.getIndex(robotCoord);
-    const uint8_t step = nextPathStep(start, tilesMap.getIndex(goal), deferred,
-                                      tilesMap, tiles, visitedMap);
-    if (step == kMaxInt) return RouteResult::kUnreachable;
+    const uint8_t step =
+        nextPathStep(start, tilesMap.getIndex(goal), deferred, tilesMap, tiles, visitedMap);
+    if (step == kMaxInt)
+      return RouteResult::kUnreachable;
     Tile &from = tiles.getValue(start);
     Tile &to = tiles.getValue(step);
     const MoveResult result = followStep(from, to, tilesMap, tiles);
-    if (result == MoveResult::kInterrupted) return RouteResult::kUnreachable;
-    if (result == MoveResult::kNewRamp) return RouteResult::kNewRamp;
+    if (result == MoveResult::kInterrupted)
+      return RouteResult::kUnreachable;
+    if (result == MoveResult::kNewRamp)
+      return RouteResult::kNewRamp;
     if (result == MoveResult::kUnknown) {
       for (const TileDirection direction : directions) {
         const uint8_t side = static_cast<uint8_t>(direction);
-        if (from.adjacentTiles_[side] == &to) deferred[start] |= 1u << side;
+        if (from.adjacentTiles_[side] == &to)
+          deferred[start] |= 1u << side;
       }
     }
   }
   return !robot.buttonPressed && robotCoord == goal ? RouteResult::kReached
-                                                   : RouteResult::kUnreachable;
+                                                    : RouteResult::kUnreachable;
 }
 
-void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
-               arrCustom<coord> &tilesMap) {
+void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles, arrCustom<coord> &tilesMap) {
   Stack unvisited;
   Stack unreachable;
   unvisited.push(robotCoord);
@@ -295,15 +326,18 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
   while (!unvisited.empty()) {
     coord current = unvisited.top();
     unvisited.pop();
-    if (visitedMap.getIndex(current) != kMaxInt) continue;
+    if (visitedMap.getIndex(current) != kMaxInt)
+      continue;
     const RouteResult route = dijkstra(current, tilesMap, tiles, visitedMap);
-    if (stopped_) return;
+    if (stopped_)
+      return;
     if (route == RouteResult::kUnreachable && !robot.buttonPressed) {
       unreachable.push(current);
       continue;
     }
     if (route == RouteResult::kNewRamp) {
-      if (current != robotCoord) unvisited.push(current);
+      if (current != robotCoord)
+        unvisited.push(current);
       current = robotCoord;
     }
     if (robot.buttonPressed) {
@@ -350,7 +384,8 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
         robot.buttonPressed = false;
       }
     }
-    if (route == RouteResult::kUnreachable) continue;
+    if (route == RouteResult::kUnreachable)
+      continue;
     while (!unreachable.empty()) {
       unvisited.push(unreachable.top());
       unreachable.pop();
@@ -365,7 +400,8 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
     }
     // Center along the robot axis before reading walls, so errors do not accumulate.
     // Not on the start tile: the robot stays where it was placed.
-    if (!atStartTile) robot.centerOnTile();
+    if (!atStartTile)
+      robot.centerOnTile();
     atStartTile = false;
     WallReading readings[kNumberOfDirections];
     robot.scanWalls(unknownEdges, readings);
@@ -376,26 +412,27 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
     }
     for (const TileDirection direction : directions) {
       const uint8_t side = static_cast<uint8_t>(direction);
-      if (!(unknownEdges & (1u << side))) continue;
+      if (!(unknownEdges & (1u << side)))
+        continue;
       switch (direction) {
       case TileDirection::kRight:
-        next = coord{static_cast<uint8_t>(current.x + 1), current.y,
-                     static_cast<uint8_t>(current.z)};
+        next =
+            coord{static_cast<uint8_t>(current.x + 1), current.y, static_cast<uint8_t>(current.z)};
         oppositeDirection = TileDirection::kLeft;
         break;
       case TileDirection::kUp:
-        next = coord{current.x, static_cast<uint8_t>(current.y + 1),
-                     static_cast<uint8_t>(current.z)};
+        next =
+            coord{current.x, static_cast<uint8_t>(current.y + 1), static_cast<uint8_t>(current.z)};
         oppositeDirection = TileDirection::kDown;
         break;
       case TileDirection::kLeft:
-        next = coord{static_cast<uint8_t>(current.x - 1), current.y,
-                     static_cast<uint8_t>(current.z)};
+        next =
+            coord{static_cast<uint8_t>(current.x - 1), current.y, static_cast<uint8_t>(current.z)};
         oppositeDirection = TileDirection::kRight;
         break;
       case TileDirection::kDown:
-        next = coord{current.x, static_cast<uint8_t>(current.y - 1),
-                     static_cast<uint8_t>(current.z)};
+        next =
+            coord{current.x, static_cast<uint8_t>(current.y - 1), static_cast<uint8_t>(current.z)};
         oppositeDirection = TileDirection::kUp;
         break;
       case TileDirection::kNone:
@@ -403,14 +440,16 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
       }
       const WallReading reading = readings[side];
       if (Debug::kDebugNavigation && current == startCoord) {
-        const char *state = reading == WallReading::kOpen ? "open" :
-                            reading == WallReading::kWall ? "wall" : "unknown";
+        const char *state = reading == WallReading::kOpen   ? "open"
+                            : reading == WallReading::kWall ? "wall"
+                                                            : "unknown";
         Serial.printf("Start tile, %s side: %s.\n", directionName(direction), state);
       }
       // A side without a measurement is explored as open. followStep() reads the front sensor
       // after turning toward it, and a wall found there is recorded before the robot advances.
       if (reading == WallReading::kUnknown) {
-        MazeDebug("Wall without a measurement; exploring it as open until the front sensor checks it.");
+        MazeDebug(
+            "Wall without a measurement; exploring it as open until the front sensor checks it.");
       }
 
       uint8_t index = tilesMap.getIndex(next);
@@ -418,11 +457,13 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
       if (index != kMaxInt) {
         const Tile &neighbor = tiles.getValue(index);
         if (neighbor.adjacentTiles_[reverse] != nullptr &&
-            neighbor.adjacentTiles_[reverse] != currentTile) continue;
+            neighbor.adjacentTiles_[reverse] != currentTile)
+          continue;
       }
       if (reading == WallReading::kWall) {
         currentTile->setWall(direction, true);
-        if (index != kMaxInt) tiles.getValue(index).setWall(oppositeDirection, true);
+        if (index != kMaxInt)
+          tiles.getValue(index).setWall(oppositeDirection, true);
         continue;
       }
       if (index == kMaxInt) {
@@ -446,15 +487,18 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
         unvisited.push(next);
       }
     }
-    if (visitedMap.getIndex(current) == kMaxInt) visitedMap.push_back(current);
+    if (visitedMap.getIndex(current) == kMaxInt)
+      visitedMap.push_back(current);
   }
 
-  if (robot.buttonPressed) return;
+  if (robot.buttonPressed)
+    return;
   RouteResult returnRoute = dijkstra(startCoord, tilesMap, tiles, visitedMap);
   while (!stopped_ && !robot.buttonPressed && returnRoute == RouteResult::kNewRamp) {
     returnRoute = dijkstra(startCoord, tilesMap, tiles, visitedMap);
   }
-  if (stopped_ || robot.buttonPressed) return;
+  if (stopped_ || robot.buttonPressed)
+    return;
   robot.stop();
   stopped_ = true;
   if (returnRoute == RouteResult::kReached) {
@@ -479,7 +523,8 @@ void Maze::dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles,
   }
 }
 void Maze::explore() {
-  if (stopped_) return;
+  if (stopped_)
+    return;
   MazeDebug("Exploration started.");
   // Reserve all representable slots so tile links remain valid as the map grows.
   arrCustom<coord> visitedMap(kMaxInt, kInvalidPosition);

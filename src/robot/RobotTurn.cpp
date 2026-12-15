@@ -3,29 +3,30 @@
 
 namespace {
 float checkpointHeadingDegrees(float estimatedHeadingDegrees) {
-    float headingDegrees = fmodf(estimatedHeadingDegrees, 360.0f);
-    if (!isfinite(headingDegrees)) {
-        return headingDegrees;
-    }
-    if (headingDegrees < 0.0f) {
-        headingDegrees += 360.0f;
-    }
-    if (headingDegrees > 315.0f || headingDegrees <= 45.0f) {
-        return 0.0f;
-    }
-    if (headingDegrees <= 135.0f) {
-        return 90.0f;
-    }
-    if (headingDegrees <= 225.0f) {
-        return 180.0f;
-    }
-    return 270.0f;
+  float headingDegrees = fmodf(estimatedHeadingDegrees, 360.0f);
+  if (!isfinite(headingDegrees)) {
+    return headingDegrees;
+  }
+  if (headingDegrees < 0.0f) {
+    headingDegrees += 360.0f;
+  }
+  if (headingDegrees > 315.0f || headingDegrees <= 45.0f) {
+    return 0.0f;
+  }
+  if (headingDegrees <= 135.0f) {
+    return 90.0f;
+  }
+  if (headingDegrees <= 225.0f) {
+    return 180.0f;
+  }
+  return 270.0f;
 }
 } // namespace
 
 void Robot::holdHeading(float headingDegrees) {
   targetAngle = fmodf(headingDegrees, 360.0f);
-  if (targetAngle < 0.0f) targetAngle += 360.0f;
+  if (targetAngle < 0.0f)
+    targetAngle += 360.0f;
 }
 
 bool Robot::rotate(float headingDegrees, TurnFeedback feedback) {
@@ -35,7 +36,8 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback) {
 bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDeadline *deadline) {
   const float previousTarget = targetAngle;
   targetAngle = fmodf(headingDegrees, 360.0f);
-  if (targetAngle < 0.0f) targetAngle += 360.0f;
+  if (targetAngle < 0.0f)
+    targetAngle += 360.0f;
 
   int anchorTicks[MotorID::kCount];
   motors.readTicks(anchorTicks);
@@ -56,10 +58,12 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
   uint32_t timeoutMs = Motion::kTurnTimeoutMs;
   // A slow turn may stall briefly while the PID raises PWM; that is not a reason to stop.
   motors.consumeStall();
-  while (!buttonPressed && (!deadline || !deadline->expired(millis())) && motors.checkEncoderHealth()) {
+  while (!buttonPressed && (!deadline || !deadline->expired(millis())) &&
+         motors.checkEncoderHealth()) {
     motors.consumeStall();
     if (millis() - startedMs >= timeoutMs) {
-      const float turnedDegrees = fabsf(remainderf(estimatedHeading_ - headingAtTimeoutCheck, 360.0f));
+      const float turnedDegrees =
+          fabsf(remainderf(estimatedHeading_ - headingAtTimeoutCheck, 360.0f));
       if (timeoutRetryUsed || turnedDegrees < Motion::kTurnRetryMinProgressDegrees) {
         timedOut = true;
         break;
@@ -88,23 +92,27 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
         Serial.println("Turn aborted: encoder feedback missing on one side.");
         break;
       }
-      if (!usingEncoders && Debug::kDebugMotion) Serial.println("BNO unavailable; turning by encoders.");
+      if (!usingEncoders && Debug::kDebugMotion)
+        Serial.println("BNO unavailable; turning by encoders.");
       usingEncoders = true;
       estimatedHeading_ = anchorHeading + motors.encoderTurnDegrees(anchorTicks);
     }
     float error = remainderf(targetAngle - estimatedHeading_, 360.0f);
     if (turnDirection == 0 && fabsf(error) >= Motion::kHalfTurnMinDegrees) {
       timeoutMs = Motion::kHalfTurnTimeoutMs;
-      if (halfTurnDirection == 0) halfTurnDirection = error > 0.0f ? 1 : -1;
+      if (halfTurnDirection == 0)
+        halfTurnDirection = error > 0.0f ? 1 : -1;
     }
     // Near 180 degrees noise can flip the sign of the error; keep the first direction until
     // the turn is clearly underway.
     if (halfTurnDirection != 0) {
-      if (fabsf(error) < kHalfTurnLockReleaseDegrees) halfTurnDirection = 0;
-      else error = halfTurnDirection * fabsf(error);
+      if (fabsf(error) < kHalfTurnLockReleaseDegrees)
+        halfTurnDirection = 0;
+      else
+        error = halfTurnDirection * fabsf(error);
     }
-    const float tolerance = usingEncoders ? Motion::kEncoderTurnToleranceDegrees :
-                                           Motion::kTurnToleranceDegrees;
+    const float tolerance =
+        usingEncoders ? Motion::kEncoderTurnToleranceDegrees : Motion::kTurnToleranceDegrees;
     const int direction = error > 0.0f ? 1 : -1;
     if (settling) {
       if (millis() - settleStartedMs < Motion::kTurnSettleMs) {
@@ -126,8 +134,10 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
     }
     if (direction != turnDirection) {
       motors.markTurnSpeedSamples();
-      if (direction > 0) motors.setRight();
-      else motors.setLeft();
+      if (direction > 0)
+        motors.setRight();
+      else
+        motors.setLeft();
       turnDirection = direction;
       motors.inMotion = true;
     }
@@ -142,39 +152,42 @@ bool Robot::rotate(float headingDegrees, TurnFeedback feedback, const MotionDead
       Serial.println("Stopped: turn timed out.");
     }
   }
-  if (reachedTarget) rampRealignmentPending_ = false;
+  if (reachedTarget)
+    rampRealignmentPending_ = false;
   return reachedTarget;
 }
 
 bool Robot::left() {
-  if (Debug::kDebugMotion) Serial.println("Turn requested: left.");
+  if (Debug::kDebugMotion)
+    Serial.println("Turn requested: left.");
   return rotate(targetAngle - 90.0f);
 }
 
 bool Robot::right() {
-  if (Debug::kDebugMotion) Serial.println("Turn requested: right.");
+  if (Debug::kDebugMotion)
+    Serial.println("Turn requested: right.");
   return rotate(targetAngle + 90.0f);
 }
 
 void Robot::resetOrientation() {
-    bno.resetOrientation();
-    estimatedHeading_ = 0.0f;
-    targetAngle = 0;
+  bno.resetOrientation();
+  estimatedHeading_ = 0.0f;
+  targetAngle = 0;
 }
 
 void Robot::alignAtCheckpoint() {
-    bno.tryReadHeading(estimatedHeading_);
-    const float targetHeadingDegrees = checkpointHeadingDegrees(estimatedHeading_);
-    if (Debug::kDebugMotion) {
-        Serial.printf("Checkpoint target heading: %.1f degrees.\n", targetHeadingDegrees);
-    }
+  bno.tryReadHeading(estimatedHeading_);
+  const float targetHeadingDegrees = checkpointHeadingDegrees(estimatedHeading_);
+  if (Debug::kDebugMotion) {
+    Serial.printf("Checkpoint target heading: %.1f degrees.\n", targetHeadingDegrees);
+  }
 
-    constexpr float toleranceDegrees = Motion::kCheckpointAngleToleranceDegrees;
-    const float currentHeadingDegrees = targetHeadingDegrees +
-        remainderf(estimatedHeading_ - targetHeadingDegrees, 360.0f);
-    const float errorDegrees = currentHeadingDegrees - targetHeadingDegrees;
+  constexpr float toleranceDegrees = Motion::kCheckpointAngleToleranceDegrees;
+  const float currentHeadingDegrees =
+      targetHeadingDegrees + remainderf(estimatedHeading_ - targetHeadingDegrees, 360.0f);
+  const float errorDegrees = currentHeadingDegrees - targetHeadingDegrees;
 
-    if (fabsf(errorDegrees) >= toleranceDegrees) {
-        rotate(targetHeadingDegrees);
-    }
+  if (fabsf(errorDegrees) >= toleranceDegrees) {
+    rotate(targetHeadingDegrees);
+  }
 }

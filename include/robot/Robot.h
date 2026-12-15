@@ -12,8 +12,7 @@ class MotionDeadline;
 
 constexpr float kTileLength = Geometry::kTileSizeCm;
 // Robot side (0 front, 1 right, 2 back, 3 left) that faces each map direction, by heading.
-constexpr uint8_t kRelativeSide[4][4] = {
-    {0, 1, 2, 3}, {3, 0, 1, 2}, {2, 3, 0, 1}, {1, 2, 3, 0}};
+constexpr uint8_t kRelativeSide[4][4] = {{0, 1, 2, 3}, {3, 0, 1, 2}, {2, 3, 0, 1}, {1, 2, 3, 0}};
 
 enum class RampState : uint8_t { kNone, kUp, kDown };
 
@@ -116,7 +115,6 @@ public:
   void alignAtCheckpoint();
   bool isRampRealignmentPending() const { return rampRealignmentPending_; }
 };
-
 
 // The single robot instance shared by the maze, startup and the interrupts.
 extern Robot robot;

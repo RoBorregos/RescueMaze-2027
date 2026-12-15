@@ -5,4 +5,4 @@
 namespace Display {
 void begin();
 void print(const String &output);
-}
+} // namespace Display
