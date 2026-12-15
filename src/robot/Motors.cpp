@@ -28,7 +28,8 @@ bool Motors::checkEncoderHealth() {
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) {
     const uint8_t bit = 1u << wheel;
     if (update.excluded & bit) {
-      Serial.printf("Encoder %s excluded: no ticks while the other wheels moved.\n", wheelName(wheel));
+      Serial.printf("Encoder %s excluded: no ticks while the other wheels moved.\n",
+                    wheelName(wheel));
     }
     if (update.restored & bit) {
       wheelPid_[wheel].reset();
@@ -37,10 +38,13 @@ bool Motors::checkEncoderHealth() {
   }
   if (update.stalled) {
     stallDetected_ = true;
-    if (Debug::kDebugMotion) Serial.println("Wheels stalled: no encoder progress.");
+    if (Debug::kDebugMotion)
+      Serial.println("Wheels stalled: no encoder progress.");
   }
-  if (health_.hasFeedback()) return true;
-  if (inMotion) Serial.println("Stopped: no encoder feedback.");
+  if (health_.hasFeedback())
+    return true;
+  if (inMotion)
+    Serial.println("Stopped: no encoder feedback.");
   stop();
   return false;
 }
@@ -52,7 +56,8 @@ bool Motors::consumeStall() {
 }
 
 void Motors::pidWheel(float targetSpeed, uint8_t i, bool turning) {
-  if (!checkEncoderHealth()) return;
+  if (!checkEncoderHealth())
+    return;
   const uint8_t partner = EncoderHealth::partner(i);
   if (health_.failed(i)) {
     if (health_.failed(partner)) {
@@ -70,9 +75,11 @@ void Motors::pidWheel(float targetSpeed, uint8_t i, bool turning) {
   }
   uint32_t sampleMs = 0;
   const float speedTicks = fabsf(motor[i].getTicksSpeed(&sampleMs));
-  if (turning && sampleMs == turnSpeedSampleMs_[i]) return;
+  if (turning && sampleMs == turnSpeedSampleMs_[i])
+    return;
   double correction = 0.0;
-  if (!wheelPid_[i].tryCalculate(targetSpeed, speedTicks, correction)) return;
+  if (!wheelPid_[i].tryCalculate(targetSpeed, speedTicks, correction))
+    return;
   if (turning) {
     turnSpeedSampleMs_[i] = sampleMs;
     correction = constrain(correction, -Control::kTurnPwmStepMax, Control::kTurnPwmStepMax);
@@ -81,8 +88,8 @@ void Motors::pidWheel(float targetSpeed, uint8_t i, bool turning) {
     Serial.printf("PID %s: target=%.1f ticks, measured=%.1f ticks, pwm=%.0f.\n", wheelName(i),
                   targetSpeed, float(speedTicks), float(wheelPwm_[i]));
   }
-  const float maxPwm = health_.hasFeedbackOnBothSides()
-                           ? Control::kPwmMax : Motion::kNoEncoderMaxPwm;
+  const float maxPwm =
+      health_.hasFeedbackOnBothSides() ? Control::kPwmMax : Motion::kNoEncoderMaxPwm;
   // Add the speed correction to the previous PWM, then keep it within the allowed range.
   wheelPwm_[i] = constrain(wheelPwm_[i] + static_cast<float>(correction), 0.0f, maxPwm);
   const uint16_t speed = static_cast<uint16_t>(wheelPwm_[i]);
@@ -96,12 +103,14 @@ void Motors::pidWheel(float targetSpeed, uint8_t i, bool turning) {
 void Motors::pidAllWheels(float targetSpeed) {
   for (uint8_t i = 0; i < 4; i++) {
     pidWheel(targetSpeed, i, true);
-    if (!health_.hasFeedback()) break;
+    if (!health_.hasFeedback())
+      break;
   }
 }
 
 void Motors::setSpeed(uint16_t speed) {
-  if (speed != 0 && !checkEncoderHealth()) return;
+  if (speed != 0 && !checkEncoderHealth())
+    return;
   for (uint8_t i = 0; i < 4; i++) {
     motor[i].setSpeed(speed);
     wheelPwm_[i] = motor[i].getSpeed();
@@ -163,17 +172,15 @@ double Motors::averageTicks() {
   return max(health_.leftAverage(counts), health_.rightAverage(counts));
 }
 
-float Motors::distanceCm() {
-  return averageTicks() * Geometry::kCmPerRisingTick;
-}
+float Motors::distanceCm() { return averageTicks() * Geometry::kCmPerRisingTick; }
 
 float Motors::encoderTurnDegrees(const int *startTicks) {
   int ticks[MotorID::kCount];
   for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
     ticks[wheel] = motor[wheel].getTicks() - startTicks[wheel];
   const float difference = health_.leftAverage(ticks) - health_.rightAverage(ticks);
-  const float degrees = difference * Geometry::kCmPerRisingTick * 180.0f /
-      (Geometry::kPi * Geometry::kTrackWidthCm);
+  const float degrees =
+      difference * Geometry::kCmPerRisingTick * 180.0f / (Geometry::kPi * Geometry::kTrackWidthCm);
   return Motion::scaleEncoderTurn(degrees);
 }
 
@@ -184,5 +191,6 @@ void Motors::markTurnSpeedSamples() {
 }
 
 void Motors::readTicks(int (&ticks)[MotorID::kCount]) {
-  for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) ticks[wheel] = motor[wheel].getTicks();
+  for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
+    ticks[wheel] = motor[wheel].getTicks();
 }

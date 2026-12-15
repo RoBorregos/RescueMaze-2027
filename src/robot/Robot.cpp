@@ -17,11 +17,12 @@ void Robot::stop() { motors.stop(); }
 
 void Robot::resetTicks() {
   motors.resetTicks();
-  headingAnchorSet_ = false;  // The encoder heading anchor refers to the old counts.
+  headingAnchorSet_ = false; // The encoder heading anchor refers to the old counts.
 }
 
 bool Robot::driveStraight(float speedReference, bool forward) {
-  if (!motors.checkEncoderHealth()) return false;
+  if (!motors.checkEncoderHealth())
+    return false;
   const bool singleSide = !motors.health().hasFeedbackOnBothSides();
   uint32_t reportMs = 0;
   float bnoHeading = 0.0f;
@@ -50,7 +51,8 @@ bool Robot::driveStraight(float speedReference, bool forward) {
     }
   }
   const float headingError =
-      headingValid ? remainderf(targetAngle + headingBiasDegrees_ - estimatedHeading_, 360.0f) : 0.0f;
+      headingValid ? remainderf(targetAngle + headingBiasDegrees_ - estimatedHeading_, 360.0f)
+                   : 0.0f;
   if (fabsf(headingError) > Motion::kMaxAdvanceHeadingErrorDegrees) {
     Serial.printf("Advance interrupted: heading error %.1f degrees.\n", headingError);
     stop();
@@ -65,14 +67,16 @@ bool Robot::driveStraight(float speedReference, bool forward) {
     speedReference = constrain(speedReference, 0.0f, singleSideSpeed);
   }
   constexpr float minSpeed = Control::toWheelPidTicks(Motion::kMinSpeedCmS);
-  const float guidedSpeed = max(min(minSpeed, speedReference),
-      speedReference / (1.0f + Control::kHeadingSlowdownPerDegree * fabsf(headingError)));
-  const float correctionLimit = guidedSpeed * (singleSide ? Motion::kSingleSideCorrectionScale :
-                                                           Control::kHeadingMaxCorrectionFraction);
-  float correction = constrain(
-      Control::toWheelPidTicks(Control::kHeadingCorrectionCmSPerDegree * headingError),
-      -correctionLimit, correctionLimit);
-  if (!forward) correction = -correction;
+  const float guidedSpeed =
+      max(min(minSpeed, speedReference),
+          speedReference / (1.0f + Control::kHeadingSlowdownPerDegree * fabsf(headingError)));
+  const float correctionLimit = guidedSpeed * (singleSide ? Motion::kSingleSideCorrectionScale
+                                                          : Control::kHeadingMaxCorrectionFraction);
+  float correction =
+      constrain(Control::toWheelPidTicks(Control::kHeadingCorrectionCmSPerDegree * headingError),
+                -correctionLimit, correctionLimit);
+  if (!forward)
+    correction = -correction;
   const float peakSpeed = guidedSpeed + fabsf(correction);
   const float maxSpeed = singleSide ? singleSideSpeed : Motors::kMaxSpeedForward;
   const float scale = peakSpeed > maxSpeed ? maxSpeed / peakSpeed : 1.0f;
@@ -92,6 +96,5 @@ bool Robot::driveStraight(float speedReference, bool forward) {
 bool Robot::waitMs(uint32_t durationMs) {
   return Timing::waitMs(durationMs, [this] { return buttonPressed; });
 }
-
 
 Robot robot;

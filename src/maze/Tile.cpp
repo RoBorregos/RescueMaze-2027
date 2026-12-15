@@ -54,14 +54,13 @@ void Tile::setCheckpoint() { this->data_ |= (1 << kCheckpointBit); }
 
 bool Tile::hasCheckpoint() const { return this->data_ & (1 << kCheckpointBit); }
 
-void Tile::addAdjacentTile(const TileDirection direction, Tile *tile,
-                           const bool wall, const bool blue) {
+void Tile::addAdjacentTile(const TileDirection direction, Tile *tile, const bool wall,
+                           const bool blue) {
   adjacentTiles_[static_cast<int>(direction)] = tile;
   this->setWall(direction, wall);
   if (wall) {
     weights_[static_cast<int>(direction)] = kWallTileWeight;
-  } else if (this->hasBlackTile() ||
-             (tile != nullptr && tile->hasBlackTile())) {
+  } else if (this->hasBlackTile() || (tile != nullptr && tile->hasBlackTile())) {
     weights_[static_cast<int>(direction)] = kBlackTileWeight;
   } else if (blue || (tile != nullptr && tile->blueFloor)) {
     weights_[static_cast<int>(direction)] = kBlueTileWeight;

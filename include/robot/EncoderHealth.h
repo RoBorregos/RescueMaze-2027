@@ -4,9 +4,9 @@
 #include "config.h"
 
 struct EncoderHealthUpdate {
-  uint8_t excluded = 0;  // Wheels removed from measurement in this window.
-  uint8_t restored = 0;  // Excluded wheels that measured progress again.
-  bool stalled = false;  // No powered wheel advanced: the chassis is blocked, not an encoder fault.
+  uint8_t excluded = 0; // Wheels removed from measurement in this window.
+  uint8_t restored = 0; // Excluded wheels that measured progress again.
+  bool stalled = false; // No powered wheel advanced: the chassis is blocked, not an encoder fault.
 };
 
 // Judge encoders by wheel progress over a window.
@@ -26,7 +26,8 @@ private:
   uint8_t sideLossWindows_ = 0;
 
   void startWindow(const uint32_t (&ticks)[MotorID::kCount], uint32_t now, uint32_t windowMs) {
-    for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) windowTicks_[wheel] = ticks[wheel];
+    for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel)
+      windowTicks_[wheel] = ticks[wheel];
     windowStartMs_ = now;
     windowMs_ = windowMs;
     watching_ = true;
@@ -34,16 +35,20 @@ private:
 
   template <typename Sample>
   float sideAverage(const Sample *values, uint8_t front, uint8_t back) const {
-    if (failed(front)) return failed(back) ? 0 : values[back];
-    if (failed(back)) return values[front];
+    if (failed(front))
+      return failed(back) ? 0 : values[back];
+    if (failed(back))
+      return values[front];
     return (values[front] + values[back]) / 2.0f;
   }
 
 public:
   static uint8_t partner(uint8_t wheel) {
     constexpr uint8_t partners[] = {
-        MotorID::kBackLeft, MotorID::kBackRight,
-        MotorID::kFrontLeft, MotorID::kFrontRight,
+        MotorID::kBackLeft,
+        MotorID::kBackRight,
+        MotorID::kFrontLeft,
+        MotorID::kFrontRight,
     };
     return partners[wheel];
   }
@@ -54,7 +59,8 @@ public:
     EncoderHealthUpdate result;
     uint8_t powered = 0;
     for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) {
-      if (pwm[wheel] >= EncoderConfig::kWatchPwm) powered |= 1u << wheel;
+      if (pwm[wheel] >= EncoderConfig::kWatchPwm)
+        powered |= 1u << wheel;
     }
     if (powered == 0) {
       // A stop or a settling pause gives the next start the longer initial window.
@@ -65,7 +71,8 @@ public:
       startWindow(ticks, now, EncoderConfig::kInitialProgressWindowMs);
       return result;
     }
-    if (now - windowStartMs_ < windowMs_) return result;
+    if (now - windowStartMs_ < windowMs_)
+      return result;
 
     uint8_t moved = 0;
     for (uint8_t wheel = 0; wheel < MotorID::kCount; ++wheel) {
@@ -107,26 +114,19 @@ public:
 
   bool hasRightFeedback() const { return (failed_ & kRightMask) != kRightMask; }
 
-  bool hasFeedbackOnBothSides() const {
-    return hasLeftFeedback() && hasRightFeedback();
-  }
+  bool hasFeedbackOnBothSides() const { return hasLeftFeedback() && hasRightFeedback(); }
 
-  bool hasFeedback() const {
-    return hasLeftFeedback() || hasRightFeedback();
-  }
+  bool hasFeedback() const { return hasLeftFeedback() || hasRightFeedback(); }
 
-  template <typename Sample>
-  float leftAverage(const Sample *values) const {
+  template <typename Sample> float leftAverage(const Sample *values) const {
     return sideAverage(values, MotorID::kFrontLeft, MotorID::kBackLeft);
   }
 
-  template <typename Sample>
-  float rightAverage(const Sample *values) const {
+  template <typename Sample> float rightAverage(const Sample *values) const {
     return sideAverage(values, MotorID::kFrontRight, MotorID::kBackRight);
   }
 
-  template <typename Sample>
-  float average(const Sample *values) const {
+  template <typename Sample> float average(const Sample *values) const {
     const int sides = int(hasLeftFeedback()) + int(hasRightFeedback());
     return sides ? (leftAverage(values) + rightAverage(values)) / sides : 0.0f;
   }

@@ -35,7 +35,8 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(Pins::encoder[MotorID::kBackRight]),
                   Interrupts::backRightEncoder, RISING);
 
-  if (Debug::kDebugStartup) Serial.println("=== RoboCup Rescue Maze ===");
+  if (Debug::kDebugStartup)
+    Serial.println("=== RoboCup Rescue Maze ===");
   Display::print("READY");
 }
 

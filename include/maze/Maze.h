@@ -15,13 +15,12 @@ private:
   enum class MoveResult : uint8_t { kAdvanced, kBlocked, kUnknown, kInterrupted, kNewRamp };
   enum class RouteResult : uint8_t { kReached, kUnreachable, kNewRamp };
   MoveResult stopWithUncertainPosition(const char *message);
-  MoveResult followStep(Tile &from, Tile &to, arrCustom<coord> &tilesMap,
-                        arrCustom<Tile> &tiles);
+  MoveResult followStep(Tile &from, Tile &to, arrCustom<coord> &tilesMap, arrCustom<Tile> &tiles);
   uint8_t nextPathStep(uint8_t start, uint8_t goal, const uint8_t *deferred,
                        arrCustom<coord> &tilesMap, arrCustom<Tile> &tiles,
                        arrCustom<coord> &visitedMap);
-  RouteResult dijkstra(const coord &goal, arrCustom<coord> &tilesMap,
-                       arrCustom<Tile> &tiles, arrCustom<coord> &visitedMap);
+  RouteResult dijkstra(const coord &goal, arrCustom<coord> &tilesMap, arrCustom<Tile> &tiles,
+                       arrCustom<coord> &visitedMap);
   bool stopped_ = false;
   void dfs(arrCustom<coord> &visitedMap, arrCustom<Tile> &tiles, arrCustom<coord> &tilesMap);
 };
