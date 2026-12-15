@@ -33,7 +33,8 @@ class VisionReporter:
             self.flush()
         if PRINT_IDE:
             suffix = (", provisional" if provisional else "") + detail
-            print("%s: %s, %d %s%s" % (kind, state, kit_count, "kit" if kit_count == 1 else "kits", suffix))
+            print("%s: %s, %d %s%s" % (kind, state, kit_count,
+                "kit" if kit_count == 1 else "kits", suffix))
 
     def face(self, label):
         kit_count = LABEL_KITS.get(label)
@@ -47,4 +48,5 @@ class VisionReporter:
         states = (UNHARMED, STABLE, HARMED)
         # Outside to center, same order as the target label.
         colors = " ".join(TARGET_COLOR_NAMES[color] for color in reversed(ring_colors))
-        self.send(ring_sum, "Target", states[ring_sum], provisional, " | %s | SUM %+d" % (colors, ring_sum))
+        self.send(ring_sum, "Target", states[ring_sum],
+            provisional, " | %s | SUM %+d" % (colors, ring_sum))

@@ -1,5 +1,4 @@
 import math
-
 from config import (
     EYE_MAX_AREA_RATIO, EYE_MAX_SIZE_DIFF_RATIO, EYE_MAX_SPACING_RATIO, EYE_MIN_AREA_RATIO, EYE_MIN_PIXELS,
     EYE_MIN_SPACING_RATIO, FACE_DARK_GRAY_MAX, FACE_MAX_ASPECT, FACE_MIN_DIAMETER_PX,
@@ -25,7 +24,6 @@ def face_frame(eye1, eye2, mouth_center):
         vx, vy = -vx, -vy
     return (mx, my), (ux, uy), (vx, vy)
 
-
 # Measure mouth curvature in the face coordinate system.
 def mouth_analysis(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
     n = len(mouth_pts)
@@ -41,7 +39,8 @@ def mouth_analysis(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
     pts = []
     for x, y in mouth_pts:
         dx, dy = x - mx, y - my
-        pts.append((dx * eye_axis[0] + dy * eye_axis[1], dx * mouth_axis[0] + dy * mouth_axis[1], x, y))
+        pts.append((dx * eye_axis[0] + dy * eye_axis[1], dx *
+            mouth_axis[0] + dy * mouth_axis[1], x, y))
 
     u_min = min(p[0] for p in pts)
     u_max = max(p[0] for p in pts)
@@ -58,7 +57,7 @@ def mouth_analysis(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
             return None
         count = len(sel)
         return (sum(p[1] for p in sel) / count,
-                (sum(p[2] for p in sel) / count, sum(p[3] for p in sel) / count))
+            (sum(p[2] for p in sel) / count, sum(p[3] for p in sel) / count))
 
     left = band_mean(u_min, u_min + band_px)
     right = band_mean(u_max - band_px, u_max)
@@ -76,11 +75,9 @@ def mouth_analysis(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
         "mouth_axis": mouth_axis,
     }
 
-
 def mouth_curvature(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
     a = mouth_analysis(eye1, eye2, mouth_pts, band_fraction)
     return None if a is None else a["curvature"]
-
 
 def classify(eye1, eye2, mouth_pts, threshold=FACE_MOUTH_CURVATURE_RATIO):
     curvature = mouth_curvature(eye1, eye2, mouth_pts)
@@ -92,7 +89,6 @@ def classify(eye1, eye2, mouth_pts, threshold=FACE_MOUTH_CURVATURE_RATIO):
         return HARMED, curvature
     return STABLE, curvature
 
-
 def ring_geometry(blob, width, height):
     x, y, w, h = blob.rect
     if min(w, h) < FACE_MIN_DIAMETER_PX or max(w, h) > FACE_MAX_ASPECT * min(w, h):
@@ -103,11 +99,10 @@ def ring_geometry(blob, width, height):
         return None
     return (x + (w - 1) / 2, y + (h - 1) / 2, (w - 1) / 2, (h - 1) / 2)
 
-
 def has_dark_outline(img, geometry, min_dark_sectors):
     cx, cy, radius_x_px, radius_y_px = geometry
     directions = ((1, 0), (0.707, 0.707), (0, 1), (-0.707, 0.707),
-                  (-1, 0), (-0.707, -0.707), (0, -1), (0.707, -0.707))
+        (-1, 0), (-0.707, -0.707), (0, -1), (0.707, -0.707))
     dark_sectors = 0
     for dx, dy in directions:
         for fraction in FACE_RIM_SAMPLE_FRACTIONS:
@@ -117,7 +112,6 @@ def has_dark_outline(img, geometry, min_dark_sectors):
                 dark_sectors += 1
                 break
     return dark_sectors >= min_dark_sectors
-
 
 # Estimate a circle from a large connected arc without a full image search.
 def partial_ring_geometries(blob, width, height):
@@ -131,16 +125,15 @@ def partial_ring_geometries(blob, width, height):
     radius = (diameter - 1) / 2
     if w >= h:
         centers = ((x + (w - 1) / 2, y + radius),
-                   (x + (w - 1) / 2, y + h - 1 - radius))
+            (x + (w - 1) / 2, y + h - 1 - radius))
     else:
         centers = ((x + radius, y + (h - 1) / 2),
-                   (x + w - 1 - radius, y + (h - 1) / 2))
+            (x + w - 1 - radius, y + (h - 1) / 2))
     result = []
     for cx, cy in centers:
         if cx - radius > 0 and cy - radius > 0 and cx + radius < width - 1 and cy + radius < height - 1:
             result.append((cx, cy, radius, radius))
     return result
-
 
 def pick_face_features(blobs, geometry):
     cx, cy, radius_x_px, radius_y_px = geometry
@@ -192,7 +185,6 @@ def pick_face_features(blobs, geometry):
                     best = eye1, eye2, mouth
     return best
 
-
 def read_face(img, blobs, box, geometry):
     features = pick_face_features(blobs, geometry)
     if features is None:
@@ -211,11 +203,10 @@ def read_face(img, blobs, box, geometry):
         return None
     return box, eye1, eye2, mouth.rect, LABELS[label], curvature
 
-
 # Yield (box, eye1, eye2, mouth_box, label, curvature) for each face.
 def detect_faces(img):
     blobs = img.find_blobs([(0, FACE_DARK_GRAY_MAX)], x_stride=1, y_stride=1,
-                           area_threshold=4, pixels_threshold=4)
+        area_threshold=4, pixels_threshold=4)
     found = False
     for ring in blobs:
         geometry = ring_geometry(ring, img.width(), img.height())
@@ -233,12 +224,12 @@ def detect_faces(img):
         for geometry in partial_ring_geometries(arc, img.width(), img.height()):
             if has_dark_outline(img, geometry, FACE_PARTIAL_MIN_DARK_SECTORS):
                 cx, cy, radius_x_px, radius_y_px = geometry
-                box = (int(cx - radius_x_px), int(cy - radius_y_px), int(2 * radius_x_px + 1), int(2 * radius_y_px + 1))
+                box = (int(cx - radius_x_px), int(cy - radius_y_px),
+                    int(2 * radius_x_px + 1), int(2 * radius_y_px + 1))
                 face = read_face(img, blobs, box, geometry)
                 if face is not None:
                     yield face
                     return  # One rebuilt face per frame; overlapping arcs would duplicate it.
-
 
 def draw_faces(img, faces):
     color = (0, 255, 255)

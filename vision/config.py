@@ -1,6 +1,5 @@
 import math
 
-
 # Camera
 TARGET_FPS = 30
 USE_CAMERA_BRIGHTNESS_SETTINGS = True
@@ -12,19 +11,16 @@ GAIN_DB = 30
 ROTATE_180 = True
 CAMERA_SETTLE_MS = 1000
 
-
 # UART: UART1 uses P1 TX and P0 RX.
 UART_BUS = 1
 UART_BAUDRATE = 115200
 # Added to kit codes for provisional readings.
 PROVISIONAL_OFFSET = 3
 
-
 # Status LED
 STATUS_LED = 3
 STARTUP_BLINK_COUNT = 2
 STARTUP_BLINK_MS = 150
-
 
 # Overlays and OpenMV IDE messages
 SHOW_FACES = True
@@ -33,7 +29,6 @@ SHOW_TARGET_COLORS = True
 PRINT_IDE = True
 PRINT_CAMERA_SETTINGS = True
 
-
 # Victim states and face labels
 UNHARMED = "UNHARMED"
 STABLE = "STABLE"
@@ -41,7 +36,6 @@ HARMED = "HARMED"
 # Map victim states to visual face labels.
 LABELS = {UNHARMED: "HAPPY", STABLE: "NEUTRAL", HARMED: "SAD"}
 LABEL_KITS = {"HAPPY": 0, "NEUTRAL": 1, "SAD": 2}
-
 
 # Face detection
 FACE_DARK_GRAY_MAX = 105
@@ -74,7 +68,6 @@ MOUTH_SAMPLE_RADIUS_RATIO = 0.84
 MOUTH_BAND_FRACTION = 0.2
 FACE_SCAN_INTERVAL_FRAMES = 2
 assert FACE_SCAN_INTERVAL_FRAMES >= 2, "FACE_SCAN_INTERVAL_FRAMES must be at least 2"
-
 
 # Target geometry and search
 TARGET_MIN_RADIUS_PX = 22
@@ -121,7 +114,6 @@ HOUGH_MAX_CANDIDATES = 10
 INNER_EDGE_BAND_INDEX = -2
 OUTER_EDGE_BAND_INDEX = -1
 
-
 # Target color and confirmation: wall pixels stay distinct from pale rings.
 WALL_MAX_CHROMA = 12
 # Below this chroma a pixel counts as colorless (no ring hue).
@@ -141,8 +133,14 @@ TARGET_COLOR_NAMES = ("?", "BLACK", "RED", "YELLOW", "GREEN", "BLUE")
 TARGET_COLOR_VALUES = (None, -2, -1, 0, 1, 2)
 TARGET_MIN_TOTAL = 0
 TARGET_MAX_TOTAL = 2
-OVERLAY_COLORS = ((160, 160, 160), (0, 0, 0), (255, 0, 0),
-                  (255, 255, 0), (0, 210, 0), (0, 100, 255))
+OVERLAY_COLORS = (
+    (160, 160, 160),
+    (0, 0, 0),
+    (255, 0, 0),
+    (255, 255, 0),
+    (0, 210, 0),
+    (0, 100, 255),
+)
 OUTLINE_CONFIRMED_COLOR = (255, 255, 255)
 OUTLINE_PENDING_COLOR = (255, 220, 0)
 OUTLINE_THICKNESS = 2
@@ -152,7 +150,6 @@ SWATCH_STEP = 15
 SWATCH_Y = 17
 SWATCH_W = 12
 SWATCH_H = 8
-
 
 # Ring color classification (LAB lightness/a/b unless noted RGB)
 BLACK_MAX_LIGHTNESS = 26
@@ -198,16 +195,14 @@ HUE_BLUE_MAX_DEG = -45
 HUE_YELLOW_MIN_DEG = 55
 HUE_YELLOW_MAX_DEG = 120
 
-
 OUTLINE_THRESHOLDS = (
     (0, BLACK_MAX_LIGHTNESS, -128, 127, -128, 127),  # Black
-    (27, 100, 31, 127, 8, 127),          # Red
-    (48, 100, -29, 27, 34, 127),         # Yellow
-    (27, 100, -128, -32, -8, 127),       # Saturated green
-    (27, 100, -31, -15, -8, 33),         # Less saturated green
-    (27, 100, -128, 127, -128, -19),     # Blue
+    (27, 100, 31, 127, 8, 127),  # Red
+    (48, 100, -29, 27, 34, 127),  # Yellow
+    (27, 100, -128, -32, -8, 127),  # Saturated green
+    (27, 100, -31, -15, -8, 33),  # Less saturated green
+    (27, 100, -128, 127, -128, -19),  # Blue
 )
-
 
 # Precomputed sampling geometry; the vote thresholds below are tuned for ANGLE_COUNT = 12.
 ANGLE_COUNT = 12
@@ -231,15 +226,21 @@ UNIT_VECTORS = tuple(
     for i in range(ANGLE_COUNT)
 )
 SAMPLE_OFFSETS = tuple(
-    tuple((int(round(OFFSET_SCALE * band * dx)), int(round(OFFSET_SCALE * band * dy)))
-          for dx, dy in UNIT_VECTORS)
+    tuple(
+        (int(round(OFFSET_SCALE * band * dx)), int(round(OFFSET_SCALE * band * dy)))
+        for dx, dy in UNIT_VECTORS
+    )
     for band in RING_RADII_RATIO + (BACKGROUND_RING_RATIO,)
 )
 TRANSITION_OFFSETS = tuple(
-    tuple((int(round(OFFSET_SCALE * (boundary - TRANSITION_MARGIN_RATIO) * dx)),
-           int(round(OFFSET_SCALE * (boundary - TRANSITION_MARGIN_RATIO) * dy)),
-           int(round(OFFSET_SCALE * (boundary + TRANSITION_MARGIN_RATIO) * dx)),
-           int(round(OFFSET_SCALE * (boundary + TRANSITION_MARGIN_RATIO) * dy)))
-          for dx, dy in UNIT_VECTORS)
+    tuple(
+        (
+            int(round(OFFSET_SCALE * (boundary - TRANSITION_MARGIN_RATIO) * dx)),
+            int(round(OFFSET_SCALE * (boundary - TRANSITION_MARGIN_RATIO) * dy)),
+            int(round(OFFSET_SCALE * (boundary + TRANSITION_MARGIN_RATIO) * dx)),
+            int(round(OFFSET_SCALE * (boundary + TRANSITION_MARGIN_RATIO) * dy)),
+        )
+        for dx, dy in UNIT_VECTORS
+    )
     for boundary in TRANSITION_BOUNDARY_RATIOS
 )

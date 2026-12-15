@@ -7,11 +7,14 @@ def run_camera():
 
     VISION_DIR = '/flash/vision'
     sys.path.insert(0, VISION_DIR)
-    from config import TARGET_FPS, HOUGH_INTERVAL_FRAMES, TRACK_REFRESH_INTERVAL_FRAMES, OUTLINE_MIN_VOTES, COLOR_ERROR_FRAMES
-    from config import ROTATE_180, SHOW_FACES, PRINT_IDE, PRINT_CAMERA_SETTINGS
-    from config import USE_CAMERA_BRIGHTNESS_SETTINGS, BRIGHTNESS, EXPOSURE_US, GAIN_DB
-    from config import CAMERA_SETTLE_MS, STATUS_LED, STARTUP_BLINK_COUNT, STARTUP_BLINK_MS
-    from config import OUTLINE_DOWNSCALE_FIRST, OUTLINE_DOWNSCALE_FALLBACK, FACE_SCAN_INTERVAL_FRAMES
+    from config import (
+        TARGET_FPS, HOUGH_INTERVAL_FRAMES, TRACK_REFRESH_INTERVAL_FRAMES,
+        OUTLINE_MIN_VOTES, COLOR_ERROR_FRAMES, ROTATE_180, SHOW_FACES,
+        PRINT_IDE, PRINT_CAMERA_SETTINGS, USE_CAMERA_BRIGHTNESS_SETTINGS,
+        BRIGHTNESS, EXPOSURE_US, GAIN_DB, CAMERA_SETTLE_MS, STATUS_LED,
+        STARTUP_BLINK_COUNT, STARTUP_BLINK_MS, OUTLINE_DOWNSCALE_FIRST,
+        OUTLINE_DOWNSCALE_FALLBACK, FACE_SCAN_INTERVAL_FRAMES,
+    )
     from smiley_detection import detect_faces, draw_faces
     from communication import VisionReporter
     from target_color import read_rings, valid_rings
@@ -69,17 +72,19 @@ def run_camera():
         reporter.flush()
         img = camera.snapshot()
         scan_faces = frame_phase % FACE_SCAN_INTERVAL_FRAMES == FACE_SCAN_INTERVAL_FRAMES - 1
-        refresh_outline = frame_phase == 0 or (confirmation.ring_colors is None and frame_phase == HOUGH_INTERVAL_FRAMES)
+        refresh_outline = frame_phase == 0 or (
+            confirmation.ring_colors is None and frame_phase == HOUGH_INTERVAL_FRAMES)
         frame_phase = (frame_phase + 1) % TRACK_REFRESH_INTERVAL_FRAMES
 
         # Reuse previous geometry only when it still matches the current frame.
         result = None
         if (outline_hint_px is not None and
-                outline_votes(img, rgb_to_lab, outline_hint_px, stop_at_minimum=True) >= OUTLINE_MIN_VOTES):
+            outline_votes(img, rgb_to_lab, outline_hint_px, stop_at_minimum=True) >= OUTLINE_MIN_VOTES):
             result = outline_hint_px, read_rings(img, rgb_to_lab, outline_hint_px)
 
         if not scan_faces and (refresh_outline or result is None):
-            candidate = find_target(img, rgb_to_lab, outline_hint_px if result is not None else None)
+            candidate = find_target(
+                img, rgb_to_lab, outline_hint_px if result is not None else None)
             if candidate is not None and (result is None or candidate[1] is not None or result[1] is None):
                 result = candidate
 
@@ -88,7 +93,7 @@ def run_camera():
             try:
                 candidate = find_outline(img, rgb_to_lab, outline_downscale_divisor)
                 if candidate is not None and (result is None or valid_rings(candidate[1]) or
-                                              (result[1] is None and candidate[1] is not None)):
+                    (result[1] is None and candidate[1] is not None)):
                     result = candidate
             except MemoryError:
                 outline_downscale_divisor = OUTLINE_DOWNSCALE_FALLBACK if outline_downscale_divisor == OUTLINE_DOWNSCALE_FIRST else 0
@@ -124,7 +129,8 @@ def run_camera():
             last_provisional_rings = provisional
 
         # Keep showing a provisional or last-known reading while the target is briefly lost.
-        retained = provisional is not None or bool(confirmation.missed_frames and confirmation.ring_colors is not None)
+        retained = provisional is not None or bool(
+            confirmation.missed_frames and confirmation.ring_colors is not None)
 
         if result is not None:
             current_outline = confirmation.outline or current_outline
@@ -139,7 +145,8 @@ def run_camera():
                 result = current_outline, provisional or confirmation.ring_colors
                 color_error = False
             else:
-                unreadable_frames = 0 if confirmation.readable else min(unreadable_frames + 1, COLOR_ERROR_FRAMES)
+                unreadable_frames = 0 if confirmation.readable else min(
+                    unreadable_frames + 1, COLOR_ERROR_FRAMES)
                 color_error = color_error or unreadable_frames >= COLOR_ERROR_FRAMES
                 if not confirmation.readable:
                     result = current_outline, None

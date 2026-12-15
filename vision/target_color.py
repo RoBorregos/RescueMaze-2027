@@ -1,6 +1,5 @@
 # Target colors: classify LAB colors and read the five rings of a target.
 import math
-
 from config import (
     BLACK_MAX_LIGHTNESS, BLUE_MAX_B, CYAN_BLUE_WEIGHT, CYAN_GREEN_WEIGHT, CYAN_MAX_A, CYAN_MAX_B, CYAN_MIN_RED_GAP,
     DARK_RED_DOMINANCE_DIVISOR, DARK_RED_MIN_DOMINANCE, DARK_RED_MIN_RED, DEFAULT_WALL_LAB, GRAY_BLACK_LIGHTNESS_RATIO,
@@ -14,7 +13,6 @@ from config import (
     TRANSITION_OFFSETS, WALL_MAX_CHROMA, WALL_MIN_LIGHTNESS, YELLOW_MAX_A, YELLOW_MIN_A, YELLOW_MIN_B,
     YELLOW_MIN_LIGHTNESS,
 )
-
 
 # Classify a LAB color; wall_lab is the local wall (lightness, a, b) or None.
 def color_index(lab, rgb, wall_lab=None):
@@ -55,7 +53,7 @@ def color_index(lab, rgb, wall_lab=None):
         return 4
     # Compare pale yellow against the local background to avoid warm-wall false positives.
     if (wall_lab is not None and lightness >= PALE_YELLOW_MIN_LIGHTNESS and
-            PALE_YELLOW_MIN_A <= a <= PALE_YELLOW_MAX_A and b >= PALE_YELLOW_MIN_B):
+        PALE_YELLOW_MIN_A <= a <= PALE_YELLOW_MAX_A and b >= PALE_YELLOW_MIN_B):
         red, green, blue = rgb
         if b - wall_b >= PALE_YELLOW_MIN_B_OVER_WALL and min(red, green) - blue >= PALE_YELLOW_MIN_RG_OVER_B:
             return 3
@@ -70,12 +68,10 @@ def color_index(lab, rgb, wall_lab=None):
     # Yellow and green overlap in lightness in shadow, so hue decides.
     return 3 if HUE_YELLOW_MIN_DEG <= hue_deg < HUE_YELLOW_MAX_DEG else 4
 
-
 # Wall pixels are light and nearly colorless.
 def is_wall(lab):
     lightness, a, b = lab
     return lightness >= WALL_MIN_LIGHTNESS and a * a + b * b <= WALL_MAX_CHROMA * WALL_MAX_CHROMA
-
 
 # Median (lightness, a, b) of the wall just outside the target, or None.
 def estimate_background(img, rgb_to_lab, outline):
@@ -92,7 +88,6 @@ def estimate_background(img, rgb_to_lab, outline):
         return None
     middle = len(values) // 2
     return tuple(sorted(v[i] for v in values)[middle] for i in range(3))
-
 
 # Read ring color indices from the center outward, or return None.
 def read_rings(img, rgb_to_lab, outline):
@@ -118,7 +113,6 @@ def read_rings(img, rgb_to_lab, outline):
     # All five rings the same color is rejected: no distinct ring pattern.
     return tuple(ring_colors) if ring_colors.count(ring_colors[0]) < len(ring_colors) else None
 
-
 def has_ring_transitions(img, rgb_to_lab, outline, ring_colors):
     x, y, radius_x, radius_y = outline
     get_pixel = img.get_pixel
@@ -130,11 +124,11 @@ def has_ring_transitions(img, rgb_to_lab, outline, ring_colors):
         votes = 0
         for inner_dx, inner_dy, outer_dx, outer_dy in band_offsets:
             inner = get_pixel((x + ((inner_dx * radius_x + OFFSET_HALF) >> OFFSET_FIXED_POINT_BITS),
-                               y + ((inner_dy * radius_y + OFFSET_HALF) >> OFFSET_FIXED_POINT_BITS)))
+                y + ((inner_dy * radius_y + OFFSET_HALF) >> OFFSET_FIXED_POINT_BITS)))
             if color_index(rgb_to_lab(inner), inner, wall_lab) != inner_color:
                 continue
             outer = get_pixel((x + ((outer_dx * radius_x + OFFSET_HALF) >> OFFSET_FIXED_POINT_BITS),
-                               y + ((outer_dy * radius_y + OFFSET_HALF) >> OFFSET_FIXED_POINT_BITS)))
+                y + ((outer_dy * radius_y + OFFSET_HALF) >> OFFSET_FIXED_POINT_BITS)))
             if color_index(rgb_to_lab(outer), outer, wall_lab) == outer_color:
                 votes += 1
                 if votes == TRANSITION_MIN_VOTES:
@@ -143,10 +137,8 @@ def has_ring_transitions(img, rgb_to_lab, outline, ring_colors):
             return False
     return True
 
-
 def valid_target_total(total):
     return TARGET_MIN_TOTAL <= total <= TARGET_MAX_TOTAL
-
 
 def valid_rings(ring_colors):
     return ring_colors is not None and valid_target_total(sum(TARGET_COLOR_VALUES[color] for color in ring_colors))
