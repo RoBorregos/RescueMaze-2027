@@ -13,7 +13,7 @@ def run_camera():
         PRINT_IDE, PRINT_CAMERA_SETTINGS, USE_CAMERA_BRIGHTNESS_SETTINGS,
         BRIGHTNESS, EXPOSURE_US, GAIN_DB, CAMERA_SETTLE_MS, STATUS_LED,
         STARTUP_BLINK_COUNT, STARTUP_BLINK_MS, OUTLINE_DOWNSCALE_FIRST,
-        OUTLINE_DOWNSCALE_FALLBACK, FACE_SCAN_INTERVAL_FRAMES,
+        OUTLINE_DOWNSCALE_FALLBACK, FACE_SCAN_INTERVAL_FRAMES, FACE_CONFIRM_DETECTIONS,
     )
     from smiley_detection import detect_faces, draw_faces
     from communication import VisionReporter
@@ -50,6 +50,8 @@ def run_camera():
     outline_hint_px = None
     faces = ()
     last_face_labels = ()
+    candidate_face_labels = ()
+    consecutive_face_detections = 0
     last_target_rings = None
     last_provisional_rings = None
     unreadable_frames = 0
@@ -104,8 +106,12 @@ def run_camera():
             # Analyze faces in a grayscale.
             faces = tuple(detect_faces(img.to_grayscale(copy=True)))
             face_labels = tuple(face[4] for face in faces)
-            if face_labels != last_face_labels:
-                for _, _, _, _, label, curvature in faces:
+            candidate_face_labels, consecutive_face_detections = confirm_face_labels(
+                face_labels, candidate_face_labels, consecutive_face_detections, FACE_CONFIRM_DETECTIONS)
+            if not face_labels:
+                last_face_labels = ()
+            elif consecutive_face_detections >= FACE_CONFIRM_DETECTIONS and face_labels != last_face_labels:
+                for label in face_labels:
                     reporter.face(label)
                 last_face_labels = face_labels
 
@@ -155,6 +161,13 @@ def run_camera():
         # Keep face overlays visible between face scans.
         if SHOW_FACES:
             draw_faces(img, faces)
+
+def confirm_face_labels(labels, previous_labels, consecutive_detections, required_detections):
+    if not labels:
+        return (), 0
+    if labels != previous_labels:
+        return labels, 1
+    return labels, min(consecutive_detections + 1, required_detections)
 
 if __name__ == "__main__":
     run_camera()
