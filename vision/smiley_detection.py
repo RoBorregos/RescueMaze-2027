@@ -51,7 +51,7 @@ def face_frame(eye1, eye2, mouth_center):
 
 
 # Measure mouth curvature in the face coordinate system.
-def mouth_analysis(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
+def mouth_curvature(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
     n = len(mouth_pts)
     if n < 5:
         return None
@@ -65,9 +65,7 @@ def mouth_analysis(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
     pts = []
     for x, y in mouth_pts:
         dx, dy = x - mx, y - my
-        pts.append(
-            (dx * eye_axis[0] + dy * eye_axis[1], dx * mouth_axis[0] + dy * mouth_axis[1], x, y)
-        )
+        pts.append((dx * eye_axis[0] + dy * eye_axis[1], dx * mouth_axis[0] + dy * mouth_axis[1]))
 
     u_min = min(p[0] for p in pts)
     u_max = max(p[0] for p in pts)
@@ -83,31 +81,15 @@ def mouth_analysis(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
         if not sel:
             return None
         count = len(sel)
-        return (
-            sum(p[1] for p in sel) / count,
-            (sum(p[2] for p in sel) / count, sum(p[3] for p in sel) / count),
-        )
+        return sum(p[1] for p in sel) / count
 
     left = band_mean(u_min, u_min + band_px)
     right = band_mean(u_max - band_px, u_max)
     center = band_mean(center_u - band_px / 2.0, center_u + band_px / 2.0)
     if left is None or right is None or center is None:
         return None
-    curvature = (center[0] - (left[0] + right[0]) / 2.0) / width
-    return {
-        "curvature": curvature,
-        "left": left[1],
-        "right": right[1],
-        "center": center[1],
-        "origin": (mx, my),
-        "eye_axis": eye_axis,
-        "mouth_axis": mouth_axis,
-    }
-
-
-def mouth_curvature(eye1, eye2, mouth_pts, band_fraction=MOUTH_BAND_FRACTION):
-    a = mouth_analysis(eye1, eye2, mouth_pts, band_fraction)
-    return None if a is None else a["curvature"]
+    curvature = (center - (left + right) / 2.0) / width
+    return curvature
 
 
 def classify(eye1, eye2, mouth_pts, threshold=FACE_MOUTH_CURVATURE_RATIO):
@@ -219,6 +201,7 @@ def pick_face_features(blobs, geometry):
                 distance = math.sqrt((eye1[0] - eye2[0]) ** 2 + (eye1[1] - eye2[1]) ** 2)
                 if not EYE_MIN_SPACING_RATIO * radius <= distance <= EYE_MAX_SPACING_RATIO * radius:
                     continue
+                # The spacing check above ensures the eyes are not at the same position.
                 origin, eye_axis, mouth_axis = face_frame(eye1, eye2, (mouth.cxf, mouth.cyf))
                 dx, dy = mouth.cxf - origin[0], mouth.cyf - origin[1]
                 if abs(dx * eye_axis[0] + dy * eye_axis[1]) > MOUTH_MAX_OFFSET_RATIO * radius:
