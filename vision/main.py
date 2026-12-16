@@ -88,9 +88,13 @@ def run_camera():
         clock.tick()
         reporter.flush()
         img = camera.snapshot()
-        scan_faces = frame_phase % FACE_SCAN_INTERVAL_FRAMES == FACE_SCAN_INTERVAL_FRAMES - 1
         refresh_outline = frame_phase == 0 or (
             confirmation.ring_colors is None and frame_phase == HOUGH_INTERVAL_FRAMES
+        )
+        # Give target refresh priority without shifting the face scan schedule.
+        scan_faces = (
+            not refresh_outline
+            and frame_phase % FACE_SCAN_INTERVAL_FRAMES == FACE_SCAN_INTERVAL_FRAMES - 1
         )
         frame_phase = (frame_phase + 1) % TRACK_REFRESH_INTERVAL_FRAMES
 

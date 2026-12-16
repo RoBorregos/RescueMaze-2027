@@ -208,7 +208,7 @@ OUTLINE_THRESHOLDS = (
 
 # Precomputed sampling geometry; the vote thresholds below are tuned for ANGLE_COUNT = 12.
 ANGLE_COUNT = 12
-assert ANGLE_COUNT % 4 == 0, "ANGLE_COUNT must be a multiple of 4"
+assert ANGLE_COUNT == 12, "Vote thresholds require 12 angles"
 # Edge votes (out of ANGLE_COUNT) needed to accept an outline.
 OUTLINE_MIN_VOTES = 8
 # Samples (of ANGLE_COUNT) that must agree on a ring color.
