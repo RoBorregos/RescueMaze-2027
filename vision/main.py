@@ -68,10 +68,7 @@ def run_camera():
     last_face_labels = ()
     candidate_face_labels = ()
     consecutive_face_detections = 0
-    last_target_rings = None
-    last_provisional_rings = None
-    unreadable_frames = 0
-    color_error = False
+    report_state = ReportState()
     frame_phase = 0
     led = pyb.LED(STATUS_LED)
     for _ in range(STARTUP_BLINK_COUNT):
@@ -167,22 +164,16 @@ def run_camera():
         if current_outline is not None and (
             outline_hint_px is None or not outlines_near(current_outline, outline_hint_px)
         ):
-            unreadable_frames = 0
-            color_error = False
-            last_target_rings = None
-            last_provisional_rings = None
+            report_state.reset()
         winner = confirmation.update(result, img, rgb_to_lab, refresh_outline)
         outline_hint_px = confirmation.outline
         if outline_hint_px is None:
-            unreadable_frames = 0
-            color_error = False
-            last_target_rings = None
-            last_provisional_rings = None
+            report_state.reset()
         confirmed = winner is not None
         provisional = confirmation.provisional_reading()
-        if provisional is not None and provisional != last_provisional_rings:
+        if provisional is not None and provisional != report_state.last_provisional_rings:
             reporter.target(provisional, provisional=True)
-            last_provisional_rings = provisional
+            report_state.last_provisional_rings = provisional
 
         # Keep showing a provisional or last-known reading while the target is briefly lost.
         retained = provisional is not None or bool(
@@ -193,26 +184,41 @@ def run_camera():
             current_outline = confirmation.outline or current_outline
             if confirmed:
                 result = current_outline, winner
-                unreadable_frames = 0
-                color_error = False
-                if winner != last_target_rings:
+                report_state.unreadable_frames = 0
+                report_state.color_error = False
+                if winner != report_state.last_target_rings:
                     reporter.target(winner)
-                    last_target_rings = winner
+                    report_state.last_target_rings = winner
             elif retained:
                 result = current_outline, provisional or confirmation.ring_colors
-                color_error = False
+                report_state.color_error = False
             else:
-                unreadable_frames = (
-                    0 if confirmation.readable else min(unreadable_frames + 1, COLOR_ERROR_FRAMES)
+                report_state.unreadable_frames = (
+                    0
+                    if confirmation.readable
+                    else min(report_state.unreadable_frames + 1, COLOR_ERROR_FRAMES)
                 )
-                color_error = color_error or unreadable_frames >= COLOR_ERROR_FRAMES
+                report_state.color_error = (
+                    report_state.color_error or report_state.unreadable_frames >= COLOR_ERROR_FRAMES
+                )
                 if not confirmation.readable:
                     result = current_outline, None
-            draw_target(img, result, confirmed, color_error)
+            draw_target(img, result, confirmed, report_state.color_error)
 
         # Keep face overlays visible between face scans.
         if SHOW_FACES:
             draw_faces(img, faces)
+
+
+class ReportState:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.unreadable_frames = 0
+        self.color_error = False
+        self.last_target_rings = None
+        self.last_provisional_rings = None
 
 
 def confirm_face_labels(labels, previous_labels, consecutive_detections, required_detections):
