@@ -8,29 +8,12 @@ def run_camera():
 
     VISION_DIR = '/flash/vision'
     sys.path.insert(0, VISION_DIR)
-    from config import (
-        TARGET_FPS,
-        HOUGH_INTERVAL_FRAMES,
-        TRACK_REFRESH_INTERVAL_FRAMES,
-        OUTLINE_MIN_VOTES,
-        COLOR_ERROR_FRAMES,
-        ROTATE_180,
-        SHOW_FACES,
-        PRINT_IDE,
-        PRINT_CAMERA_SETTINGS,
-        USE_CAMERA_BRIGHTNESS_SETTINGS,
-        BRIGHTNESS,
-        EXPOSURE_US,
-        GAIN_DB,
-        CAMERA_SETTLE_MS,
-        STATUS_LED,
-        STARTUP_BLINK_COUNT,
-        STARTUP_BLINK_MS,
-        OUTLINE_DOWNSCALE_FIRST,
-        OUTLINE_DOWNSCALE_FALLBACK,
-        FACE_SCAN_INTERVAL_FRAMES,
-        FACE_CONFIRM_DETECTIONS,
-    )
+    from config import TARGET_FPS, HOUGH_INTERVAL_FRAMES, TRACK_REFRESH_INTERVAL_FRAMES
+    from config import OUTLINE_MIN_VOTES, COLOR_ERROR_FRAMES, ROTATE_180, SHOW_FACES, PRINT_IDE
+    from config import PRINT_CAMERA_SETTINGS, USE_CAMERA_BRIGHTNESS_SETTINGS, BRIGHTNESS
+    from config import EXPOSURE_US, GAIN_DB, CAMERA_SETTLE_MS, STATUS_LED, STARTUP_BLINK_COUNT
+    from config import STARTUP_BLINK_MS, OUTLINE_DOWNSCALE_FIRST, OUTLINE_DOWNSCALE_FALLBACK
+    from config import FACE_SCAN_INTERVAL_FRAMES, FACE_CONFIRM_DETECTIONS
     from smiley_detection import detect_faces, draw_faces
     from communication import VisionReporter
     from target_color import read_rings, valid_rings
