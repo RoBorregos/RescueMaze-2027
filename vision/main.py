@@ -1,4 +1,5 @@
 def run_camera():
+    import gc
     import sys
     import pyb
     import csi
@@ -123,7 +124,11 @@ def run_camera():
             and (result is None or not valid_rings(result[1]))
         ):
             try:
-                candidate = find_outline(img, rgb_to_lab, outline_downscale_divisor)
+                try:
+                    candidate = find_outline(img, rgb_to_lab, outline_downscale_divisor)
+                except MemoryError:
+                    gc.collect()
+                    candidate = find_outline(img, rgb_to_lab, outline_downscale_divisor)
                 if candidate is not None and (
                     result is None
                     or valid_rings(candidate[1])
@@ -131,11 +136,10 @@ def run_camera():
                 ):
                     result = candidate
             except MemoryError:
-                outline_downscale_divisor = (
-                    OUTLINE_DOWNSCALE_FALLBACK
-                    if outline_downscale_divisor == OUTLINE_DOWNSCALE_FIRST
-                    else 0
-                )
+                if outline_downscale_divisor == OUTLINE_DOWNSCALE_FIRST:
+                    outline_downscale_divisor = OUTLINE_DOWNSCALE_FALLBACK
+                else:
+                    outline_downscale_divisor = 0
                 if not outline_downscale_divisor and PRINT_IDE:
                     print("Target: out of memory for circle search; using color search only.")
 
