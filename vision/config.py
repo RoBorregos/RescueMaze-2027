@@ -201,11 +201,18 @@ HUE_YELLOW_MAX_DEG = 120
 
 OUTLINE_THRESHOLDS = (
     (0, BLACK_MAX_LIGHTNESS, -128, 127, -128, 127),  # Black
-    (27, 100, 31, 127, 8, 127),  # Red
-    (48, 100, -29, 27, 34, 127),  # Yellow
-    (27, 100, -128, -32, -8, 127),  # Saturated green
-    (27, 100, -31, -15, -8, 33),  # Less saturated green
-    (27, 100, -128, 127, -128, -19),  # Blue
+    (27, 100, RED_MIN_A, 127, RED_MIN_B, 127),  # Red
+    (YELLOW_MIN_LIGHTNESS, 100, YELLOW_MIN_A, YELLOW_MAX_A, YELLOW_MIN_B, 127),  # Yellow
+    (27, 100, -128, GREEN_SATURATED_MAX_A, GREEN_MIN_B, 127),  # Saturated green
+    (
+        27,
+        100,
+        GREEN_SATURATED_MAX_A + 1,
+        GREEN_MAX_A,
+        GREEN_MIN_B,
+        GREEN_MAX_B - 1,
+    ),  # Less saturated green
+    (27, 100, -128, 127, -128, BLUE_MAX_B),  # Blue
 )
 
 # Precomputed sampling geometry; the vote thresholds below are tuned for ANGLE_COUNT = 12.
