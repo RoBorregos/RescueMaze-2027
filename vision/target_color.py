@@ -1,7 +1,9 @@
 # Target colors: classify LAB colors and read the five rings of a target.
 import math
 from config import (
+    BLACK,
     BLACK_MAX_LIGHTNESS,
+    BLUE,
     BLUE_MAX_B,
     CYAN_BLUE_WEIGHT,
     CYAN_GREEN_WEIGHT,
@@ -14,6 +16,7 @@ from config import (
     DEFAULT_WALL_LAB,
     GRAY_BLACK_LIGHTNESS_RATIO,
     GRAY_BLACK_MAX_CHROMA_SQ,
+    GREEN,
     GREEN_MAX_A,
     GREEN_MAX_B,
     GREEN_MIN_B,
@@ -39,6 +42,7 @@ from config import (
     PINK_RED_MIN_A,
     PINK_RED_MIN_A_OVER_B,
     PINK_RED_MIN_B,
+    RED,
     RED_MIN_A,
     RED_MIN_B,
     ANGLE_COUNT,
@@ -53,8 +57,10 @@ from config import (
     TARGET_MIN_TOTAL,
     TRANSITION_MIN_VOTES,
     TRANSITION_OFFSETS,
+    UNKNOWN,
     WALL_MAX_CHROMA,
     WALL_MIN_LIGHTNESS,
+    YELLOW,
     YELLOW_MAX_A,
     YELLOW_MIN_A,
     YELLOW_MIN_B,
@@ -70,8 +76,8 @@ def color_index(lab, rgb, wall_lab=None):
         if red >= DARK_RED_MIN_RED and red - max(green, blue) >= max(
             DARK_RED_MIN_DOMINANCE, red // DARK_RED_DOMINANCE_DIVISOR
         ):
-            return 2
-        return 1
+            return RED
+        return BLACK
     wall_l, wall_a, wall_b = wall_lab if wall_lab is not None else DEFAULT_WALL_LAB
     delta_a, delta_b = a - wall_a, b - wall_b
     # Compare dark samples with the local wall to distinguish black from shadowed colors.
@@ -82,7 +88,7 @@ def color_index(lab, rgb, wall_lab=None):
             lightness <= GRAY_BLACK_LIGHTNESS_RATIO * wall_l
             and chroma_sq <= GRAY_BLACK_MAX_CHROMA_SQ
         ):
-            return 1
+            return BLACK
         # Red and blue hues can indicate a colored ring in shadow.
         if (
             lightness <= SHADOW_BLACK_LIGHTNESS_RATIO * wall_l
@@ -90,20 +96,20 @@ def color_index(lab, rgb, wall_lab=None):
         ):
             hue_deg = math.degrees(math.atan2(delta_b, delta_a))
             if not SHADOW_HUE_MIN_DEG <= hue_deg < SHADOW_HUE_MAX_DEG:
-                return 1
+                return BLACK
     if a >= RED_MIN_A and b >= RED_MIN_B:
-        return 2
+        return RED
     # Washed-out red looks pink: less a, little b, still clearly red-dominant.
     if a >= PINK_RED_MIN_A and b >= PINK_RED_MIN_B and a >= b + PINK_RED_MIN_A_OVER_B:
-        return 2
+        return RED
     if (
         lightness >= YELLOW_MIN_LIGHTNESS
         and YELLOW_MIN_A <= a <= YELLOW_MAX_A
         and b >= YELLOW_MIN_B
     ):
-        return 3
+        return YELLOW
     if b <= BLUE_MAX_B:
-        return 5
+        return BLUE
     # Cyan can have less blue than green under warm light.
     if a <= CYAN_MAX_A and b <= CYAN_MAX_B:
         red, green, blue = rgb
@@ -111,9 +117,9 @@ def color_index(lab, rgb, wall_lab=None):
             blue * CYAN_BLUE_WEIGHT >= green * CYAN_GREEN_WEIGHT
             and min(green, blue) - red >= CYAN_MIN_RED_GAP
         ):
-            return 5
+            return BLUE
     if a <= GREEN_MAX_A and b >= GREEN_MIN_B and (a <= GREEN_SATURATED_MAX_A or b < GREEN_MAX_B):
-        return 4
+        return GREEN
     # Compare pale yellow against the local background to avoid warm-wall false positives.
     if (
         wall_lab is not None
@@ -126,17 +132,17 @@ def color_index(lab, rgb, wall_lab=None):
             b - wall_b >= PALE_YELLOW_MIN_B_OVER_WALL
             and min(red, green) - blue >= PALE_YELLOW_MIN_RG_OVER_B
         ):
-            return 3
+            return YELLOW
     # Compare pale hues with the local wall color.
     if delta_a * delta_a + delta_b * delta_b < PALE_MIN_CHROMA**2:
-        return 0
+        return UNKNOWN
     hue_deg = math.degrees(math.atan2(delta_b, delta_a))
     if HUE_RED_MIN_DEG <= hue_deg < HUE_RED_MAX_DEG:
-        return 2
+        return RED
     if HUE_BLUE_MIN_DEG <= hue_deg < HUE_BLUE_MAX_DEG:
-        return 5
+        return BLUE
     # Yellow and green overlap in lightness in shadow, so hue decides.
-    return 3 if HUE_YELLOW_MIN_DEG <= hue_deg < HUE_YELLOW_MAX_DEG else 4
+    return YELLOW if HUE_YELLOW_MIN_DEG <= hue_deg < HUE_YELLOW_MAX_DEG else GREEN
 
 
 # Wall pixels are light and nearly colorless.
@@ -175,7 +181,7 @@ def read_rings(img, rgb_to_lab, outline):
             py = y + ((dy * radius_y + OFFSET_HALF) >> OFFSET_FIXED_POINT_BITS)
             pixel = get_pixel((px, py))
             index = color_index(rgb_to_lab(pixel), pixel, wall_lab)
-            if index == 0:
+            if index == UNKNOWN:
                 continue
             ring_votes[index] += 1
         sorted_votes = sorted(ring_votes[1:], reverse=True)
