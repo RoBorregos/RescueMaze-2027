@@ -6,9 +6,7 @@ from config import (
     PRINT_IDE,
     PROVISIONAL_OFFSET,
     LABEL_KITS,
-    UNHARMED,
-    STABLE,
-    HARMED,
+    TARGET_STATES,
     UART_MAX_PENDING_MESSAGES,
 )
 from target_color import valid_target_total
@@ -71,13 +69,12 @@ class VisionReporter:
         ring_sum = sum(TARGET_COLOR_VALUES[color] for color in ring_colors)
         if not valid_target_total(ring_sum):
             return
-        states = (UNHARMED, STABLE, HARMED)
         # Outside to center, same order as the target label.
         colors = " ".join(TARGET_COLOR_NAMES[color] for color in reversed(ring_colors))
         self.send(
             ring_sum,
             "Target",
-            states[ring_sum],
+            TARGET_STATES[ring_sum],
             provisional,
             " | %s | SUM %+d" % (colors, ring_sum),
         )
