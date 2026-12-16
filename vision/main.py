@@ -8,12 +8,27 @@ def run_camera():
     VISION_DIR = '/flash/vision'
     sys.path.insert(0, VISION_DIR)
     from config import (
-        TARGET_FPS, HOUGH_INTERVAL_FRAMES, TRACK_REFRESH_INTERVAL_FRAMES,
-        OUTLINE_MIN_VOTES, COLOR_ERROR_FRAMES, ROTATE_180, SHOW_FACES,
-        PRINT_IDE, PRINT_CAMERA_SETTINGS, USE_CAMERA_BRIGHTNESS_SETTINGS,
-        BRIGHTNESS, EXPOSURE_US, GAIN_DB, CAMERA_SETTLE_MS, STATUS_LED,
-        STARTUP_BLINK_COUNT, STARTUP_BLINK_MS, OUTLINE_DOWNSCALE_FIRST,
-        OUTLINE_DOWNSCALE_FALLBACK, FACE_SCAN_INTERVAL_FRAMES, FACE_CONFIRM_DETECTIONS,
+        TARGET_FPS,
+        HOUGH_INTERVAL_FRAMES,
+        TRACK_REFRESH_INTERVAL_FRAMES,
+        OUTLINE_MIN_VOTES,
+        COLOR_ERROR_FRAMES,
+        ROTATE_180,
+        SHOW_FACES,
+        PRINT_IDE,
+        PRINT_CAMERA_SETTINGS,
+        USE_CAMERA_BRIGHTNESS_SETTINGS,
+        BRIGHTNESS,
+        EXPOSURE_US,
+        GAIN_DB,
+        CAMERA_SETTLE_MS,
+        STATUS_LED,
+        STARTUP_BLINK_COUNT,
+        STARTUP_BLINK_MS,
+        OUTLINE_DOWNSCALE_FIRST,
+        OUTLINE_DOWNSCALE_FALLBACK,
+        FACE_SCAN_INTERVAL_FRAMES,
+        FACE_CONFIRM_DETECTIONS,
     )
     from smiley_detection import detect_faces, draw_faces
     from communication import VisionReporter
@@ -75,30 +90,48 @@ def run_camera():
         img = camera.snapshot()
         scan_faces = frame_phase % FACE_SCAN_INTERVAL_FRAMES == FACE_SCAN_INTERVAL_FRAMES - 1
         refresh_outline = frame_phase == 0 or (
-            confirmation.ring_colors is None and frame_phase == HOUGH_INTERVAL_FRAMES)
+            confirmation.ring_colors is None and frame_phase == HOUGH_INTERVAL_FRAMES
+        )
         frame_phase = (frame_phase + 1) % TRACK_REFRESH_INTERVAL_FRAMES
 
         # Reuse previous geometry only when it still matches the current frame.
         result = None
-        if (outline_hint_px is not None and
-            outline_votes(img, rgb_to_lab, outline_hint_px, stop_at_minimum=True) >= OUTLINE_MIN_VOTES):
+        if (
+            outline_hint_px is not None
+            and outline_votes(img, rgb_to_lab, outline_hint_px, stop_at_minimum=True)
+            >= OUTLINE_MIN_VOTES
+        ):
             result = outline_hint_px, read_rings(img, rgb_to_lab, outline_hint_px)
 
         if not scan_faces and (refresh_outline or result is None):
             candidate = find_target(
-                img, rgb_to_lab, outline_hint_px if result is not None else None)
-            if candidate is not None and (result is None or candidate[1] is not None or result[1] is None):
+                img, rgb_to_lab, outline_hint_px if result is not None else None
+            )
+            if candidate is not None and (
+                result is None or candidate[1] is not None or result[1] is None
+            ):
                 result = candidate
 
         # An invalid sum can indicate an inner ring was mistaken for the outer edge.
-        if refresh_outline and outline_downscale_divisor and (result is None or not valid_rings(result[1])):
+        if (
+            refresh_outline
+            and outline_downscale_divisor
+            and (result is None or not valid_rings(result[1]))
+        ):
             try:
                 candidate = find_outline(img, rgb_to_lab, outline_downscale_divisor)
-                if candidate is not None and (result is None or valid_rings(candidate[1]) or
-                    (result[1] is None and candidate[1] is not None)):
+                if candidate is not None and (
+                    result is None
+                    or valid_rings(candidate[1])
+                    or (result[1] is None and candidate[1] is not None)
+                ):
                     result = candidate
             except MemoryError:
-                outline_downscale_divisor = OUTLINE_DOWNSCALE_FALLBACK if outline_downscale_divisor == OUTLINE_DOWNSCALE_FIRST else 0
+                outline_downscale_divisor = (
+                    OUTLINE_DOWNSCALE_FALLBACK
+                    if outline_downscale_divisor == OUTLINE_DOWNSCALE_FIRST
+                    else 0
+                )
                 if not outline_downscale_divisor and PRINT_IDE:
                     print("Target: out of memory for circle search; using color search only.")
 
@@ -107,16 +140,25 @@ def run_camera():
             faces = tuple(detect_faces(img.to_grayscale(copy=True)))
             face_labels = tuple(face[4] for face in faces)
             candidate_face_labels, consecutive_face_detections = confirm_face_labels(
-                face_labels, candidate_face_labels, consecutive_face_detections, FACE_CONFIRM_DETECTIONS)
+                face_labels,
+                candidate_face_labels,
+                consecutive_face_detections,
+                FACE_CONFIRM_DETECTIONS,
+            )
             if not face_labels:
                 last_face_labels = ()
-            elif consecutive_face_detections >= FACE_CONFIRM_DETECTIONS and face_labels != last_face_labels:
+            elif (
+                consecutive_face_detections >= FACE_CONFIRM_DETECTIONS
+                and face_labels != last_face_labels
+            ):
                 for label in face_labels:
                     reporter.face(label)
                 last_face_labels = face_labels
 
         current_outline = result[0] if result is not None else None
-        if current_outline is not None and (outline_hint_px is None or not outlines_near(current_outline, outline_hint_px)):
+        if current_outline is not None and (
+            outline_hint_px is None or not outlines_near(current_outline, outline_hint_px)
+        ):
             unreadable_frames = 0
             color_error = False
             last_target_rings = None
@@ -136,7 +178,8 @@ def run_camera():
 
         # Keep showing a provisional or last-known reading while the target is briefly lost.
         retained = provisional is not None or bool(
-            confirmation.missed_frames and confirmation.ring_colors is not None)
+            confirmation.missed_frames and confirmation.ring_colors is not None
+        )
 
         if result is not None:
             current_outline = confirmation.outline or current_outline
@@ -151,8 +194,9 @@ def run_camera():
                 result = current_outline, provisional or confirmation.ring_colors
                 color_error = False
             else:
-                unreadable_frames = 0 if confirmation.readable else min(
-                    unreadable_frames + 1, COLOR_ERROR_FRAMES)
+                unreadable_frames = (
+                    0 if confirmation.readable else min(unreadable_frames + 1, COLOR_ERROR_FRAMES)
+                )
                 color_error = color_error or unreadable_frames >= COLOR_ERROR_FRAMES
                 if not confirmation.readable:
                     result = current_outline, None
@@ -162,12 +206,14 @@ def run_camera():
         if SHOW_FACES:
             draw_faces(img, faces)
 
+
 def confirm_face_labels(labels, previous_labels, consecutive_detections, required_detections):
     if not labels:
         return (), 0
     if labels != previous_labels:
         return labels, 1
     return labels, min(consecutive_detections + 1, required_detections)
+
 
 if __name__ == "__main__":
     run_camera()

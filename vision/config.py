@@ -14,6 +14,7 @@ CAMERA_SETTLE_MS = 1000
 # UART: UART1 uses P1 TX and P0 RX.
 UART_BUS = 1
 UART_BAUDRATE = 115200
+UART_MAX_PENDING_MESSAGES = 10
 # Added to kit codes for provisional readings.
 PROVISIONAL_OFFSET = 3
 

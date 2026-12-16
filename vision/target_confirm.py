@@ -1,12 +1,29 @@
 # Target confirmation: vote over recent readings and draw the target.
 from config import (
-    PROVISIONAL_MAX_SAMPLES, PROVISIONAL_READ_WAIT_FRAMES, CENTER_CROSS_SIZE, EARLY_VOTE_MIN_SAMPLES, OUTLINE_CONFIRMED_COLOR,
-    OUTLINE_PENDING_COLOR, OUTLINE_THICKNESS, OVERLAY_COLORS, SHOW_TARGET_COLORS, SHOW_TARGET_OUTLINE, SWATCH_H,
-    SWATCH_STEP, SWATCH_W, SWATCH_X, SWATCH_Y, TARGET_HOLD_MISSED_FRAMES, TARGET_MAX_VOTE_WINDOW_FRAMES,
-    TARGET_VOTE_WINDOW_FRAMES, VERIFIED_VOTES_REQUIRED, VOTE_MIN_LEAD,
+    PROVISIONAL_MAX_SAMPLES,
+    PROVISIONAL_READ_WAIT_FRAMES,
+    CENTER_CROSS_SIZE,
+    EARLY_VOTE_MIN_SAMPLES,
+    OUTLINE_CONFIRMED_COLOR,
+    OUTLINE_PENDING_COLOR,
+    OUTLINE_THICKNESS,
+    OVERLAY_COLORS,
+    SHOW_TARGET_COLORS,
+    SHOW_TARGET_OUTLINE,
+    SWATCH_H,
+    SWATCH_STEP,
+    SWATCH_W,
+    SWATCH_X,
+    SWATCH_Y,
+    TARGET_HOLD_MISSED_FRAMES,
+    TARGET_MAX_VOTE_WINDOW_FRAMES,
+    TARGET_VOTE_WINDOW_FRAMES,
+    VERIFIED_VOTES_REQUIRED,
+    VOTE_MIN_LEAD,
 )
 from target_color import valid_rings
 from target_outline import outlines_near, validate_ring_geometry
+
 
 def majority_rings(samples, trusted_ring_colors, minimum_votes=0):
     counts = {}
@@ -30,6 +47,7 @@ def majority_rings(samples, trusted_ring_colors, minimum_votes=0):
     if winner != trusted_ring_colors and verified_counts.get(winner, 0) < VERIFIED_VOTES_REQUIRED:
         return None
     return winner
+
 
 class Confirmation:
     def __init__(self):
@@ -98,9 +116,13 @@ class Confirmation:
         if len(self.vote_samples) > TARGET_MAX_VOTE_WINDOW_FRAMES:
             del self.vote_samples[0]
         if len(self.vote_samples) < self.vote_window_frames:
-            if self.vote_window_frames == TARGET_VOTE_WINDOW_FRAMES and len(self.vote_samples) >= EARLY_VOTE_MIN_SAMPLES:
+            if (
+                self.vote_window_frames == TARGET_VOTE_WINDOW_FRAMES
+                and len(self.vote_samples) >= EARLY_VOTE_MIN_SAMPLES
+            ):
                 self.ring_colors = majority_rings(
-                    self.vote_samples, self.ring_colors, EARLY_VOTE_MIN_SAMPLES)
+                    self.vote_samples, self.ring_colors, EARLY_VOTE_MIN_SAMPLES
+                )
                 return self.ring_colors
             return None
 
@@ -110,21 +132,27 @@ class Confirmation:
                 self.vote_samples = self.vote_samples[-TARGET_VOTE_WINDOW_FRAMES:]
             self.vote_window_frames = TARGET_VOTE_WINDOW_FRAMES
         elif self.vote_window_frames > TARGET_VOTE_WINDOW_FRAMES:
-            winner = majority_rings(self.vote_samples[-self.vote_window_frames:], self.ring_colors)
+            winner = majority_rings(self.vote_samples[-self.vote_window_frames :], self.ring_colors)
         if winner is None:
-            self.vote_window_frames = min(self.vote_window_frames + 1,
-                TARGET_MAX_VOTE_WINDOW_FRAMES)
+            self.vote_window_frames = min(
+                self.vote_window_frames + 1, TARGET_MAX_VOTE_WINDOW_FRAMES
+            )
         self.ring_colors = winner
         return winner
+
 
 def draw_target(img, result, confirmed, color_error):
     (x, y, radius_x, radius_y), ring_colors = result
     outline_color = OUTLINE_CONFIRMED_COLOR if confirmed else OUTLINE_PENDING_COLOR
     if SHOW_TARGET_OUTLINE:
-        img.draw_ellipse((x, y, radius_x, radius_y, 0),
-            color=outline_color, thickness=OUTLINE_THICKNESS)
+        img.draw_ellipse(
+            (x, y, radius_x, radius_y, 0), color=outline_color, thickness=OUTLINE_THICKNESS
+        )
         img.draw_cross((x, y), color=outline_color, size=CENTER_CROSS_SIZE)
     if SHOW_TARGET_COLORS and ring_colors is not None and not color_error:
         for index, color in enumerate(ring_colors):
-            img.draw_rectangle((SWATCH_X + index * SWATCH_STEP, SWATCH_Y, SWATCH_W, SWATCH_H),
-                color=OVERLAY_COLORS[color], fill=True)
+            img.draw_rectangle(
+                (SWATCH_X + index * SWATCH_STEP, SWATCH_Y, SWATCH_W, SWATCH_H),
+                color=OVERLAY_COLORS[color],
+                fill=True,
+            )
